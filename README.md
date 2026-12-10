@@ -38,7 +38,7 @@ Anything else stops the render with an error.
 
 ## What is not linked
 
-- A name that the page binds itself, with `define` (and the other `define` forms), `define-values`, `lambda`, `case-lambda`, the `let` and `let-values` forms, the `for` forms or `struct`.
+- A name that the page binds itself, with `define` (and the other `define` forms), `define-values`, `lambda`, `case-lambda`, the `let` and `let-values` forms, `let/ec`, `let/cc`, the `for` forms or `struct`.
   A page that defines `rest` or `total` means its own definition, not the built-in one.
   The filter reads the code but does not expand macros,
   so a name bound by another form, such as a `match` pattern, still links.

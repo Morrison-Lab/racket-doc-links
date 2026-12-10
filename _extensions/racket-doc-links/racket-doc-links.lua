@@ -16,7 +16,8 @@ order, so such a name means the page's own definition, not the built-in.
 The filter reads each block with a small reader (comments, strings and
 character literals are not code) and takes the names bound by define and
 the define- forms, define-values, lambda, case-lambda, the let and
-let-values family (named let too), the for family and struct. It does not
+let-values family (named let too), let/ec, let/cc, the for family
+and struct. It does not
 expand macros, so names bound by other forms, such as match patterns, still
 link. This is page-wide: a chunk that uses the built-in before a later chunk
 rebinds the name loses its link too.
@@ -275,6 +276,12 @@ local function bind_clauses(d, bound)
   end
 end
 
+local LET_FORMS = {}
+for _, name in ipairs({ "let", "let*", "letrec", "letrec*", "let-values",
+    "let*-values", "letrec-values" }) do
+  LET_FORMS[name] = true
+end
+
 -- The names a form binds, found from its structure, not by expanding it.
 local function add_binders(d, bound)
   if d.quote or not d.list then
@@ -297,7 +304,9 @@ local function add_binders(d, bound)
     for k = 2, #items do
       bind_formals(items[k].list and items[k].list[1], bound)
     end
-  elseif head and head:match("^let") then
+  elseif head == "let/ec" or head == "let/cc" then
+    bind(items[2], bound) -- the continuation's name
+  elseif LET_FORMS[head] then
     if items[2] and items[2].sym then
       bind(items[2], bound) -- named let
       bind_clauses(items[3], bound)

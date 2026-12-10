@@ -43,6 +43,7 @@ and a `#;` datum comment is not code, so `reverse` still links.
 (define-values (lo hi) (values 0 9))
 #;(define (reverse xs) xs)
 (reverse (list lo hi))
+(let/ec k (k (first (list 1))))
 ```
 
 ::: {.panel-tabset group="language"}
