@@ -32,6 +32,7 @@ racket-doc-links:
   blocks: true   # link names in racket code blocks, in HTML (default true)
 ```
 
+Write each setting as an unquoted `true` or `false`; anything else stops the render with an error.
 `racket-doc-links: false` turns the extension off for one page.
 
 ## What is not linked
@@ -41,6 +42,7 @@ racket-doc-links:
 - Inline code in a tab titled "R" of a `panel-tabset`, where `filter` is the R function.
 - Inline code with a class other than `racket`, such as `` `map`{.r} ``.
 - Names in comments, strings and numbers of a code block.
+- Code blocks with a class other than `racket`, such as `scheme`.
 - `...` and `_`, which in prose and pseudo-code mean "and so on" and "anything" far more often than the syntax-pattern forms.
 
 ## How it works
