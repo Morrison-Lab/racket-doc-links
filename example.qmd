@@ -21,6 +21,19 @@ and neither does inline code with another class, such as `map`{.r}.
 ; '(1 4 9)
 ```
 
+A `let` with parenthesized bindings binds its names too,
+so `first` stays unlinked in inline code below;
+a name inside a comment or a string is not a binding,
+so `second` and `length` still link,
+and neither is linked inside the block's comment or string.
+
+```racket
+(let ((first 1) [y 2])
+  (+ first y))
+; (define (second x) x) is a comment, not a binding
+(string-length "length")
+```
+
 ::: {.panel-tabset group="language"}
 
 ## Racket

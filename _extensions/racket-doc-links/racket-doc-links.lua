@@ -17,6 +17,8 @@ The binders are found by patterns, not by expanding the code, so this is
 page-wide: a chunk that uses the built-in before a later chunk rebinds the
 name loses its link too, and a `[name ...]` cond or match clause counts as a
 binding (except `else`).
+Comments and strings are blanked out first, so a name in either is neither
+used nor bound.
 
 The identifier -> URL table, racket-doc-links.json, is built by
 tools/build-map.rkt in https://github.com/Morrison-Lab/racket-doc-links
@@ -77,7 +79,65 @@ local function is_racket_block(el)
   return has_class(el, "racket")
 end
 
+-- `text` with its comments and strings blanked out, so neither a name in a
+-- comment (the engine prints results as "; ...") nor one in a string counts
+-- as used or bound. Handles ; line comments, #| |# block comments, #;
+-- datum comments are left alone, and "..." strings with \ escapes.
+local function code_only(text)
+  local out = {}
+  local i, n = 1, #text
+  while i <= n do
+    local c = text:sub(i, i)
+    if c == ";" then
+      local j = text:find("\n", i, true) or (n + 1)
+      out[#out + 1] = string.rep(" ", j - i)
+      i = j
+    elseif c == "#" and text:sub(i + 1, i + 1) == "|" then
+      local j = text:find("|#", i + 2, true)
+      j = j and (j + 2) or (n + 1)
+      out[#out + 1] = text:sub(i, j - 1):gsub("[^\n]", " ")
+      i = j
+    elseif c == '"' then
+      local j = i + 1
+      while j <= n do
+        local d = text:sub(j, j)
+        if d == "\\" then
+          j = j + 2
+        elseif d == '"' then
+          break
+        else
+          j = j + 1
+        end
+      end
+      out[#out + 1] = text:sub(i, math.min(j, n)):gsub("[^\n]", " ")
+      i = j + 1
+    else
+      out[#out + 1] = c
+      i = i + 1
+    end
+  end
+  return table.concat(out)
+end
+
+-- The text from position `open` (an opening bracket) to its partner.
+local function balanced(text, open)
+  local depth = 0
+  for k = open, #text do
+    local c = text:sub(k, k)
+    if c == "(" or c == "[" then
+      depth = depth + 1
+    elseif c == ")" or c == "]" then
+      depth = depth - 1
+      if depth == 0 then
+        return text:sub(open, k)
+      end
+    end
+  end
+  return text:sub(open)
+end
+
 -- Names a code text binds: define, lambda, let bindings, struct.
+-- `text` must already have its comments and strings removed (code_only).
 local function add_binders(text, bound)
   local function add_params(params)
     for name in params:gmatch(IDENT) do
@@ -110,6 +170,20 @@ local function add_binders(text, bound)
   end
   for name in text:gmatch("%(let%*?%s+(" .. IDENT .. ")%s") do
     bound[name] = true
+  end
+  -- let-style bindings written with parentheses: (let ((x 1) (y 2)) ...).
+  local pos = 1
+  while true do
+    local _, last = text:find("%(let[%w%*%-]*%s+[^%s%(%[]*%s*[%(%[]", pos)
+    if not last then
+      break
+    end
+    local list = balanced(text, last)
+    -- Each binding opens with a bracket followed by its name.
+    for name in list:sub(2):gmatch("[%(%[](" .. IDENT .. ")") do
+      bound[name] = true
+    end
+    pos = last + 1
   end
   for name in text:gmatch("%(struct%s+(" .. IDENT .. ")") do
     bound[name] = true
@@ -181,8 +255,9 @@ local collect = {
   end,
   CodeBlock = function(el)
     if is_racket_block(el) then
-      add_binders(el.text, BOUND)
-      for name in el.text:gmatch(IDENT) do
+      local code = code_only(el.text)
+      add_binders(code, BOUND)
+      for name in code:gmatch(IDENT) do
         USED[name] = true
       end
     end
