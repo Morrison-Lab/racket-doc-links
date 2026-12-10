@@ -17,10 +17,11 @@ The filter reads each block with a small reader (comments, strings and
 character literals are not code) and takes the names bound by define and
 the define- forms, define-values, lambda, case-lambda, the let and
 let-values family (named let too), let/ec, let/cc, the for family and
-struct (its name only). It does not expand macros, so names bound by other
-forms, such as match patterns or a struct's accessors, still link, and it
-does not read here strings or escaped identifiers (|a b|). This is page-wide: a chunk that uses the built-in before a later chunk
-rebinds the name loses its link too.
+struct (with its predicate, accessors and constructor names). It does not
+expand macros, so names bound by other forms, such as match patterns, still
+link. Quoted data and vectors bind nothing. Here strings and escaped
+identifiers (|a b|) are not read. This is page-wide: a chunk that uses the
+built-in before a later chunk rebinds the name loses its link too.
 
 The identifier -> URL table, racket-doc-links.json, is built by
 tools/build-map.rkt in https://github.com/Morrison-Lab/racket-doc-links
@@ -284,6 +285,48 @@ local function bind_clauses(d, bound)
   end
 end
 
+local QUOTE_FORMS = { quote = true, quasiquote = true, syntax = true,
+  quasisyntax = true }
+
+-- (struct name [super] (field ...) option ...) binds the type name, its
+-- predicate, constructor, accessors and mutators, and any name an option
+-- gives (#:constructor-name, #:extra-constructor-name, #:name).
+local function bind_struct(items, bound)
+  local name_d = items[2]
+  if name_d and name_d.list then
+    name_d = name_d.list[1] -- define-struct's (name super)
+  end
+  local name = name_d and name_d.sym
+  if not name then
+    return
+  end
+  local function add(n)
+    bound[n] = true
+  end
+  add(name)
+  add(name .. "?")
+  add("make-" .. name)
+  local k = 3
+  while items[k] do
+    local x = items[k]
+    if x.kw then
+      bind(items[k + 1], bound)
+      k = k + 2
+    else
+      if x.list then
+        for _, f in ipairs(x.list) do
+          local field = f.sym or (f.list and f.list[1] and f.list[1].sym)
+          if field then
+            add(name .. "-" .. field)
+            add("set-" .. name .. "-" .. field .. "!")
+          end
+        end
+      end
+      k = k + 1
+    end
+  end
+end
+
 local LET_FORMS = {}
 for _, name in ipairs({ "let", "let*", "letrec", "letrec*", "let-values",
     "let*-values", "letrec-values" }) do
@@ -297,13 +340,12 @@ local function add_binders(d, bound)
   end
   local items = d.list
   local head = items[1] and items[1].sym
-  if head == "define-values" then
+  if QUOTE_FORMS[head] then
+    return -- (quote ...) and the like hold data, not code
+  elseif head == "define-values" then
     bind_formals(items[2], bound)
   elseif head == "struct" or head == "define-struct" then
-    bind(items[2], bound)
-    if items[2] and items[2].list then
-      bind(items[2].list[1], bound)
-    end
+    bind_struct(items, bound)
   elseif head and head:match("^define") then
     bind_header(items[2], bound)
   elseif head == "lambda" or head == "λ" then
