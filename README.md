@@ -41,7 +41,8 @@ Anything else stops the render with an error.
 - A name that the page binds itself, with `define` (and the other `define` forms), `define-values`, `lambda`, `case-lambda`, the `let` and `let-values` forms, `let/ec`, `let/cc`, the `for` forms or `struct`.
   A page that defines `rest` or `total` means its own definition, not the built-in one.
   The filter reads the code but does not expand macros,
-  so a name bound by another form, such as a `match` pattern, still links.
+  so a name bound by another form, such as a `match` pattern or a struct's generated accessors, still links.
+  Here strings (`#<<`) and escaped identifiers (`|a b|`) are not read.
 - Inline code in a tab titled "R" of a `panel-tabset`, where `filter` is the R function.
 - Inline code with a class other than `racket`, such as `` `map`{.r} ``.
 - Names in comments (`;`, `#| |#` and `#;`), strings, character literals and numbers of a code block.

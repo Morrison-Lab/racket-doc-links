@@ -72,13 +72,20 @@
         if (!isComment) break;
         i = literalEnd(i);
       }
-      while ("'`,".indexOf(text[i]) >= 0 || text[i] === "@" ||
-             (text[i] === "#" && "'`,".indexOf(text[i + 1]) >= 0)) {
+      // Prefixes: ' ` , ,@ #' and the like, then any space before the datum.
+      while (i < n && ("'`,@".indexOf(text[i]) >= 0 ||
+             (text[i] === "#" && "'`,".indexOf(text[i + 1]) >= 0) ||
+             /\s/.test(text[i]))) {
         i += text[i] === "#" ? 2 : 1;
       }
       var end = literalEnd(i);
       if (end >= 0) return end;
-      if (text[i] === "#" && "([{".indexOf(text[i + 1]) >= 0) i++;
+      if (text[i] === "#") {
+        // #(...), #hash(...), #s(...): skip the tag to its bracket.
+        var t = i + 1;
+        while (t < n && !DELIM.test(text[t])) t++;
+        if ("([{".indexOf(text[t]) >= 0) i = t;
+      }
       if ("([{".indexOf(text[i]) >= 0) {
         var depth = 0;
         while (i < n) {

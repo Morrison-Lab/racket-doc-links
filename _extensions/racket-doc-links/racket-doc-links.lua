@@ -16,10 +16,10 @@ order, so such a name means the page's own definition, not the built-in.
 The filter reads each block with a small reader (comments, strings and
 character literals are not code) and takes the names bound by define and
 the define- forms, define-values, lambda, case-lambda, the let and
-let-values family (named let too), let/ec, let/cc, the for family
-and struct. It does not
-expand macros, so names bound by other forms, such as match patterns, still
-link. This is page-wide: a chunk that uses the built-in before a later chunk
+let-values family (named let too), let/ec, let/cc, the for family and
+struct (its name only). It does not expand macros, so names bound by other
+forms, such as match patterns or a struct's accessors, still link, and it
+does not read here strings or escaped identifiers (|a b|). This is page-wide: a chunk that uses the built-in before a later chunk
 rebinds the name loses its link too.
 
 The identifier -> URL table, racket-doc-links.json, is built by
@@ -148,6 +148,9 @@ local function read_datums(text)
         end
         items[#items + 1] = d
       end
+      if c == "#" then
+        return { quote = { list = items } } -- a vector is data, not code
+      end
       return { list = items }
     end
     if c == '"' then
@@ -182,6 +185,9 @@ local function read_datums(text)
     end
     local token = text:sub(i, j - 1)
     i = j
+    if token:sub(1, 1) == "#" and OPEN[text:sub(i, i)] then
+      return { quote = read() or {} } -- #hash(...), #s(...): data
+    end
     if token:sub(1, 2) == "#:" then
       return { kw = token }
     end
@@ -263,6 +269,8 @@ local function bind_clauses(d, bound)
     local x = items[k]
     if x.kw then
       k = k + 1 -- #:when e: e is an expression
+    elseif x.sym then
+      bind(x, bound) -- for/lists result names
     elseif x.list then
       local head = x.list[1]
       bind(head, bound)
@@ -306,6 +314,9 @@ local function add_binders(d, bound)
     end
   elseif head == "let/ec" or head == "let/cc" then
     bind(items[2], bound) -- the continuation's name
+  elseif head == "letrec-syntaxes+values" then
+    bind_clauses(items[2], bound)
+    bind_clauses(items[3], bound)
   elseif LET_FORMS[head] then
     if items[2] and items[2].sym then
       bind(items[2], bound) -- named let
@@ -315,9 +326,12 @@ local function add_binders(d, bound)
     end
   elseif head and (head == "for" or head == "for*" or head:match("^for%*?/")) then
     local k = 2
-    if head:match("/fold") then
-      bind_clauses(items[2], bound) -- the accumulators
-      k = 3
+    while items[k] and items[k].kw do
+      k = k + 2 -- #:length n, #:fill v
+    end
+    if head:match("/fold") or head:match("/lists") then
+      bind_clauses(items[k], bound) -- the accumulators or result names
+      k = k + 1
     end
     bind_clauses(items[k], bound)
   end

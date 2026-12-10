@@ -31,6 +31,8 @@ while `a` and `b`, bound by `let-values`, stay unlinked,
 and so do `pad`, `lo` and `hi`.
 An optional argument's default, `(length empty)`, is a use too,
 and a `#;` datum comment is not code, so `reverse` still links.
+A quoted form or a vector is data, so `cons` and `append` still link,
+while `evens`, `odds`, `v` and `w`, bound by `for` forms, do not.
 
 ```racket
 (let ((first 1) [y 2])
@@ -44,6 +46,11 @@ and a `#;` datum comment is not code, so `reverse` still links.
 #;(define (reverse xs) xs)
 (reverse (list lo hi))
 (let/ec k (k (first (list 1))))
+(for/lists (evens odds) ([v (list 1 2)]) (values v v))
+(for/vector #:length 2 ([w (list 1 2)]) w)
+'#(define cons)
+#;#hash((define . 1)) #;' (define append)
+(cons (append) (list evens odds))
 ```
 
 ::: {.panel-tabset group="language"}
