@@ -98,6 +98,19 @@ local DELIM = "[%s%(%)%[%]{}\",'`;|]"
 local OPEN = { ["("] = true, ["["] = true, ["{"] = true }
 local CLOSE = { [")"] = true, ["]"] = true, ["}"] = true }
 
+local function fold_case(d)
+  if d.sym then
+    d.sym = d.sym:lower()
+  end
+  for _, x in ipairs(d.list or {}) do
+    fold_case(x)
+  end
+  if d.quote then
+    fold_case(d.quote)
+  end
+  return d
+end
+
 local function read_datums(text)
   local i, n = 1, #text
   local read
@@ -191,11 +204,15 @@ local function read_datums(text)
     end
     local token = text:sub(i, j - 1)
     i = j
-    if token == "#cs" or token == "#ci" then
+    if token == "#cs" then
       return read() or {} -- a case-sensitivity prefix: the datum is code
     end
-    if token == "#&" or (token:sub(1, 1) == "#" and OPEN[text:sub(i, i)]) then
-      return { quote = read() or {} } -- #&box, #hash(...), #s(...): data
+    if token == "#ci" then
+      return fold_case(read() or {}) -- #ci(DEFINE X 1) is (define x 1)
+    end
+    if token == "#&" or (OPEN[text:sub(i, i)] and (token:match("^#hash")
+        or token == "#s" or token:match("^#f[lx]") or token:match("^#%d+$"))) then
+      return { quote = read() or {} } -- #&box, #hash(..), #s(..), #3(..): data
     end
     if token:sub(1, 1) == "#" and text:sub(i, i) == '"' then
       read() -- #"bytes", #rx"...", #px"...": the string is part of the token
@@ -278,13 +295,7 @@ local function bind_header(d, bound)
     bind(d, bound)
   elseif d.list then
     bind_header(d.list[1], bound)
-    for k = 2, #d.list do
-      local x = d.list[k]
-      bind(x, bound)
-      if x.list then
-        bind(x.list[1], bound)
-      end
-    end
+    bind_formals({ list = { table.unpack(d.list, 2) } }, bound)
   end
 end
 
@@ -358,43 +369,48 @@ local function bind_struct(items, bound, is_define_struct)
     k = k + 1 -- struct's super type
   end
   local fields = items[k] and items[k].list or {}
+  -- Each option and the name it gives, if any.
   local options = {}
   for j = k + 1, #items do
-    if items[j].kw then
-      options[items[j].kw] = true
+    local x = items[j]
+    if x.kw then
+      local nxt = items[j + 1]
+      options[x.kw] = nxt and nxt.sym or true
     end
   end
-  if not options["#:name"] then
-    bound[name] = true -- #:name gives the type another name
-  end
-  if not options["#:omit-define-values"] then
-    for _, n in ipairs({ name .. "?", "struct:" .. name }) do
+  local function add(n)
+    if type(n) == "string" then
       bound[n] = true
     end
-    if is_define_struct and not options["#:constructor-name"] then
-      bound["make-" .. name] = true
+  end
+  -- The value bindings: the constructor, predicate, accessors and mutators.
+  if not options["#:omit-define-values"] then
+    local constructor = options["#:constructor-name"]
+    if constructor == nil then
+      constructor = is_define_struct and ("make-" .. name) or name
     end
+    add(constructor)
+    add(options["#:extra-constructor-name"])
+    add(name .. "?")
+    add("struct:" .. name)
     for _, f in ipairs(fields) do
       local field = f.sym or (f.list and f.list[1] and f.list[1].sym)
       if field then
-        bound[name .. "-" .. field] = true
+        add(name .. "-" .. field)
         local mutable = options["#:mutable"]
         for _, o in ipairs(f.list or {}) do
           mutable = mutable or o.kw == "#:mutable"
         end
         if mutable then
-          bound["set-" .. name .. "-" .. field .. "!"] = true
+          add("set-" .. name .. "-" .. field .. "!")
         end
       end
     end
   end
-  k = k + 1
-  while items[k] do
-    local x = items[k]
-    k = k + 1
-    if x.kw and NAMING_OPTIONS[x.kw] then
-      bind(items[k], bound)
-    end
+  -- The syntax bindings: the type's name (or #:name's) and #:extra-name's.
+  if not options["#:omit-define-syntaxes"] then
+    add(options["#:name"] == nil and name or options["#:name"])
+    add(options["#:extra-name"])
   end
 end
 
@@ -530,6 +546,13 @@ local function add_binders(d, bound)
       end
       if not custom_delay then
         bind_clauses(items[k], bound)
+      else
+        local acc = items[k].list
+        for j, x in ipairs(acc) do
+          if x.kw == "#:delay-as" then
+            bind(acc[j + 1], bound)
+          end
+        end
       end
       clause_exprs(items[k])
       k = k + 1

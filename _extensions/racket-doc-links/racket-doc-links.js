@@ -86,6 +86,8 @@
           i += d === "@" ? 2 : 1;
         } else if (c === "#" && (d === "'" || d === "`" || d === "&")) {
           i += 2;
+        } else if (c === "#" && /^c[si]/i.test(text.slice(i + 1, i + 3))) {
+          i += 3;
         } else if (c === "#" && d === ",") {
           i += text[i + 2] === "@" ? 3 : 2;
         } else if (/\s/.test(c)) {
@@ -130,31 +132,26 @@
     return mask;
   }
 
-  function linkText(node, links, mask, offset) {
+  // Replace the given [start, end) ranges of a text node with links.
+  function linkRanges(node, ranges) {
     var text = node.nodeValue;
-    var parts = [];
+    var parent = node.parentNode;
     var last = 0;
-    var match;
-    IDENT.lastIndex = 0;
-    while ((match = IDENT.exec(text)) !== null) {
-      var url = Object.prototype.hasOwnProperty.call(links, match[0]) ?
-        links[match[0]] : null;
-      if (!url || mask[offset + match.index]) continue;
-      if (match.index > last) {
-        parts.push(document.createTextNode(text.slice(last, match.index)));
+    ranges.forEach(function (r) {
+      if (r.start > last) {
+        parent.insertBefore(document.createTextNode(text.slice(last, r.start)), node);
       }
       var a = document.createElement("a");
-      a.href = url;
+      a.href = r.url;
       a.className = "racket-doc-link";
-      a.title = match[0] + " in the Racket documentation";
-      a.textContent = match[0];
-      parts.push(a);
-      last = match.index + match[0].length;
+      a.title = r.name + " in the Racket documentation";
+      a.textContent = r.name;
+      parent.insertBefore(a, node);
+      last = r.end;
+    });
+    if (last < text.length) {
+      parent.insertBefore(document.createTextNode(text.slice(last)), node);
     }
-    if (!parts.length) return;
-    if (last < text.length) parts.push(document.createTextNode(text.slice(last)));
-    var parent = node.parentNode;
-    parts.forEach(function (p) { parent.insertBefore(p, node); });
     parent.removeChild(node);
   }
 
@@ -162,18 +159,41 @@
     var data = document.getElementById("racket-doc-links-map");
     if (!data) return;
     var links = JSON.parse(data.textContent);
+    var has = Object.prototype.hasOwnProperty;
     var blocks = document.querySelectorAll("pre code.racket, pre.racket > code");
     Array.prototype.forEach.call(blocks, function (code) {
-      var mask = literalMask(code.textContent);
+      // Tokens come from the whole block's text, since the highlighter may
+      // split one token (1+2i) over several nodes.
+      var text = code.textContent;
+      var mask = literalMask(text);
       var walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
       var nodes = [];
       var offset = 0;
       while (walker.nextNode()) {
         var node = walker.currentNode;
-        if (!skipped(node, code)) nodes.push({ node: node, offset: offset });
+        nodes.push({ node: node, start: offset, ranges: [],
+                     skip: skipped(node, code) });
         offset += node.nodeValue.length;
       }
-      nodes.forEach(function (x) { linkText(x.node, links, mask, x.offset); });
+      var k = 0;
+      var match;
+      IDENT.lastIndex = 0;
+      while ((match = IDENT.exec(text)) !== null) {
+        var name = match[0];
+        var start = match.index;
+        var end = start + name.length;
+        if (!has.call(links, name) || mask[start]) continue;
+        while (k < nodes.length &&
+               nodes[k].start + nodes[k].node.nodeValue.length <= start) k++;
+        var x = nodes[k];
+        // Link a token only when one text node holds all of it.
+        if (!x || x.skip || end > x.start + x.node.nodeValue.length) continue;
+        x.ranges.push({ start: start - x.start, end: end - x.start,
+                        name: name, url: links[name] });
+      }
+      nodes.forEach(function (x) {
+        if (x.ranges.length) linkRanges(x.node, x.ranges);
+      });
     });
   }
 
