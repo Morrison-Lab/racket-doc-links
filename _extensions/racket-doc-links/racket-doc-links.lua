@@ -385,12 +385,13 @@ local function add_binders(d, bound)
       k = k + 1
     end
   end
-  -- The default expressions in a formals list or a define header.
-  local function default_exprs(formals)
+  -- The default expressions in a formals list, or in a define header,
+  -- whose first item is the name or a curried header, not a parameter.
+  local function default_exprs(formals, is_header)
     for j, x in ipairs(formals and formals.list or {}) do
       if x.list then
-        if j == 1 then
-          default_exprs(x) -- a curried header's inner list
+        if is_header and j == 1 then
+          default_exprs(x, true) -- a curried header's inner list
         else
           for i = 2, #x.list do
             expr(x.list[i])
@@ -402,7 +403,7 @@ local function add_binders(d, bound)
 
   if DEFINE_FORMS[head] then
     bind_header(items[2], bound)
-    default_exprs(items[2])
+    default_exprs(items[2], true)
     rest(3)
   elseif head == "define-values" then
     bind_formals(items[2], bound)
