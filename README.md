@@ -45,7 +45,7 @@ racket-doc-links:
 
 ## How it works
 
-`racket-doc-links.json` maps each of the 2,684 names that `racket` and `rackunit` export to the URL of its definition on docs.racket-lang.org.
+`racket-doc-links.json` maps each of the 2,718 names that `racket` and `rackunit` export to the URL of its definition on docs.racket-lang.org.
 It is generated, not typed:
 `tools/build-map.rkt` asks Racket's own documentation index (`setup/xref`) where each binding is documented,
 and `tools/check-map.py` confirms that every URL's page and anchor exist in an installed documentation tree.
@@ -56,6 +56,8 @@ python3 tools/check-map.py /usr/share/doc/racket
 ```
 
 Both need the Racket documentation installed (Debian and Ubuntu: the `racket-doc` package).
+CI rebuilds the table with the Racket of GitHub's `ubuntu-latest` runner (8.18 as of 2026-12-10) and fails when the committed table differs,
+so a new Racket release in Ubuntu shows up as a stale table to rebuild.
 
 Highlighted code cannot hold pandoc links, so for code blocks the filter writes only the links that page needs into a JSON `<script>` tag,
 and `racket-doc-links.js` wraps the matching names in links when the page loads.
