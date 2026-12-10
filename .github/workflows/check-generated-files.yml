@@ -5,6 +5,9 @@
 # then confirms that every URL's page and anchor exist in those docs.
 # Fix: install racket and racket-doc, then run
 #   racket tools/build-map.rkt racket rackunit > _extensions/racket-doc-links/racket-doc-links.json
+# python-doc-links.json is written by tools/build-python-map.py from the
+# Python documentation's Sphinx inventory kept in tools/inventories/:
+#   python3 tools/build-python-map.py tools/inventories/python-3.14.inv https://docs.python.org/3.14/ > _extensions/racket-doc-links/python-doc-links.json
 # (one home per fact:
 # https://github.com/Morrison-Lab/ai-config/blob/main/shared/workflow/structured-data-in-structured-formats.md).
 name: Check generated files
@@ -29,3 +32,6 @@ jobs:
         racket tools/build-map.rkt racket rackunit
         > _extensions/racket-doc-links/racket-doc-links.json
         && python3 tools/check-map.py /usr/share/doc/racket
+        && python3 tools/build-python-map.py tools/inventories/python-3.14.inv
+        https://docs.python.org/3.14/
+        > _extensions/racket-doc-links/python-doc-links.json

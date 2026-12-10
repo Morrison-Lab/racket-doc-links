@@ -1,11 +1,16 @@
 # racket-doc-links
 
-A [Quarto](https://quarto.org/) extension that links each Racket name in a page to its definition in the [Racket documentation](https://docs.racket-lang.org/),
+A [Quarto](https://quarto.org/) extension that links each Racket and Python name in a page to its definition in the [Racket documentation](https://docs.racket-lang.org/) or the [Python documentation](https://docs.python.org/3/),
 the way Quarto's [`code-link`](https://quarto.org/docs/output-formats/html-code.html#code-linking) option links R functions to their help pages.
 
 - Inline code that names a Racket binding, such as `map`, or starts a form with one, such as `(map f L)`, becomes a link to that binding's entry in the Racket Reference.
   This works in every output format, PDF included.
-- In HTML, each name in a `racket` code block links to its entry too, without changing the code's highlighting.
+- Inline code that names a Python built-in or standard-library name, such as `len`, `len(xs)` or `math.sqrt`, links to its entry in the Python documentation.
+- In HTML, each name in a `racket` or `python` code block links to its entry too, without changing the code's highlighting.
+
+Inline code with the class `racket` or `python`, or in a tab titled "Racket" or "Python", is read as that language.
+Other inline code with no class is read as each language in turn, starting with the language of the page's first code block,
+so on a page of Racket code `max` links to Racket's `max`.
 
 ## Installation
 
@@ -38,6 +43,8 @@ Anything else stops the render with an error.
 
 ## What is not linked
 
+### Racket
+
 - A name that the page binds itself with one of these forms:
   `define`, `define-syntax`, `define-syntax-rule`, `define/contract`, `define-values`,
   `lambda` (or `λ`), `case-lambda`,
@@ -55,6 +62,21 @@ Anything else stops the render with an error.
 - Code blocks with a class other than `racket`, such as `scheme`.
 - `...` and `_`, which in prose and pseudo-code mean "and so on" and "anything" far more often than the syntax-pattern forms.
 
+### Python
+
+- A name the page's python code binds:
+  `def` and `class` names and `def`'s parameters, assignment targets (`x = ...`, `x, y = ...`, `x += ...`, `x: int = ...`),
+  `for` targets (comprehensions too), `as` in `with` and `except`, `lambda` parameters, `:=`, and `global` and `nonlocal` names.
+  Quarto runs a page's python chunks in one session, so a page that assigns `list = [1, 2]` means its own `list` everywhere on the page.
+  A name a `match` pattern binds still links.
+- A module name the page does not import: `math.sqrt` in a code block links only after `import math`.
+  Imports resolve, so after `import numpy as np` or `from functools import reduce`, `np.mean` and `reduce` mean `numpy.mean` and `functools.reduce`.
+  Inline code needs no import: `math.sqrt` in prose links.
+- Names outside the standard library, such as `np.mean`: the table holds the Python documentation's own names only.
+- An attribute of anything but a module or a built-in, such as `xs.append`, since the filter does not know what `xs` holds.
+- A keyword argument's name, such as `key` in `sorted(xs, key=abs)`.
+- Names in comments and strings, f-strings included.
+
 ## How it works
 
 `racket-doc-links.json` maps each of the 2,718 names that `racket` and `rackunit` export to the URL of its definition on docs.racket-lang.org.
@@ -71,8 +93,22 @@ Both need the Racket documentation installed (Debian and Ubuntu: the `racket-doc
 CI rebuilds the table with the Racket of GitHub's `ubuntu-latest` runner (8.18 as of 2026-12-10) and fails when the committed table differs,
 so a new Racket release in Ubuntu shows up as a stale table to rebuild.
 
+`python-doc-links.json` maps each name in the Python domain of the Python documentation's Sphinx inventory to its URL on docs.python.org,
+with the list of module names.
+`tools/build-python-map.py` writes it from the inventory the repository keeps in `tools/inventories/`,
+so CI rebuilds the same table; replacing that file is how the table moves to a new Python release.
+
+```bash
+python3 tools/build-python-map.py tools/inventories/python-3.14.inv https://docs.python.org/3.14/ \
+  > _extensions/racket-doc-links/python-doc-links.json
+```
+
+What each language counts as a use, a binding or an import is in its module, `racket.lua` or `python.lua`,
+and `racket-doc-links.lua` does the rest for both: the settings, inline links, tabs, and the code-block links.
+A language added later is one more module and one more browser script beside them.
+
 Highlighted code cannot hold pandoc links, so for code blocks the filter writes only the links that page needs into a JSON `<script>` tag,
-and `racket-doc-links.js` wraps the matching names in links when the page loads.
+and `racket-doc-links.js` wraps the names that `racket-doc-links-racket.js` and `racket-doc-links-python.js` find in links when the page loads.
 It leaves the highlighter's spans in place, so it works alongside [rainbow-parens](https://github.com/Morrison-Lab/rainbow-parens).
 
 ## Continuous integration
