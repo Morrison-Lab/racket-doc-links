@@ -14,15 +14,16 @@ A name the page binds itself (with define, lambda, let and the like) is not
 linked anywhere on the page: the racket engine replays a page's chunks in
 order, so such a name means the page's own definition, not the built-in.
 The filter reads each block with a small reader (comments, strings and
-character literals are not code) and takes the names bound by define and
+character literals are not code) and takes the names bound by these forms:
 define, define-syntax, define-syntax-rule, define/contract, define-values,
-lambda, case-lambda, let, let*, letrec, letrec* (named let too), the
--values lets, let/ec, let/cc, the for, for* and for/ and for*/ forms (not
-the /derived ones), struct and define-struct. It does not expand macros, so
-a name bound by any other form, such as a match pattern or another define-
-form, still links. Quoted data and vectors bind nothing. Here strings and escaped
-identifiers (|a b|) are not read. This is page-wide: a chunk that uses the
-built-in before a later chunk rebinds the name loses its link too.
+lambda, case-lambda, let, let*, letrec, letrec* (named let too),
+let-values, let*-values, letrec-values, letrec-syntaxes+values, let/ec,
+let/cc, for, for* and the for/ and for*/ forms (not the /derived ones),
+struct and define-struct. It does not expand macros, so a name bound by any
+other form, such as a match pattern or another define- form, still links.
+Quoted data and vectors bind nothing. Here-strings and escaped identifiers
+(|a b|) are not read. This is page-wide: a chunk that uses the built-in
+before a later chunk rebinds the name loses its link too.
 
 The identifier -> URL table, racket-doc-links.json, is built by
 tools/build-map.rkt in https://github.com/Morrison-Lab/racket-doc-links
