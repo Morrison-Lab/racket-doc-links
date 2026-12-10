@@ -43,10 +43,11 @@ Anything else stops the render with an error.
   `lambda` (or `λ`), `case-lambda`,
   `let`, `let*`, `letrec`, `letrec*` (named `let` too), `let-values`, `let*-values`, `letrec-values`, `letrec-syntaxes+values`, `let/ec`, `let/cc`,
   `for`, `for*` and the `for/` and `for*/` forms (not the `/derived` ones),
-  `struct` and `define-struct` (with the predicate, `struct:` name, accessors, mutators and constructor names they generate).
+  `struct` and `define-struct` (with the predicate, `struct:` name, accessors, mutators of mutable fields and the names that `#:constructor-name`, `#:extra-constructor-name`, `#:extra-name` and `#:name` give).
   A page that defines `rest` or `total` means its own definition, not the built-in one.
   The filter reads the code but does not expand macros,
   so a name bound by another form, such as a `match` pattern, still links.
+  Quoted and quasiquoted data bind nothing, even inside an unquote (`,`).
   Here-strings (`#<<`) and escaped identifiers (`|a b|`) are not read.
 - Inline code in a tab titled "R" of a `panel-tabset`, where `filter` is the R function.
 - Inline code with a class other than `racket`, such as `` `map`{.r} ``.
