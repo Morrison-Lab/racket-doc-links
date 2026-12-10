@@ -32,7 +32,8 @@ racket-doc-links:
   blocks: true   # link names in racket code blocks, in HTML (default true)
 ```
 
-Write each setting as an unquoted `true` or `false`; anything else stops the render with an error.
+Write each setting as an unquoted `true` or `false`.
+Anything else stops the render with an error.
 `racket-doc-links: false` turns the extension off for one page.
 
 ## What is not linked
