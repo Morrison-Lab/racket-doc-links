@@ -15,11 +15,12 @@ linked anywhere on the page: the racket engine replays a page's chunks in
 order, so such a name means the page's own definition, not the built-in.
 The filter reads each block with a small reader (comments, strings and
 character literals are not code) and takes the names bound by define and
-the define- forms, define-values, lambda, case-lambda, the let and
-let-values family (named let too), let/ec, let/cc, the for family and
-struct (with its predicate, accessors and constructor names). It does not
-expand macros, so names bound by other forms, such as match patterns, still
-link. Quoted data and vectors bind nothing. Here strings and escaped
+define, define-syntax, define-syntax-rule, define/contract, define-values,
+lambda, case-lambda, let, let*, letrec, letrec* (named let too), the
+-values lets, let/ec, let/cc, the for, for* and for/ and for*/ forms (not
+the /derived ones), struct and define-struct. It does not expand macros, so
+a name bound by any other form, such as a match pattern or another define-
+form, still links. Quoted data and vectors bind nothing. Here strings and escaped
 identifiers (|a b|) are not read. This is page-wide: a chunk that uses the
 built-in before a later chunk rebinds the name loses its link too.
 
@@ -172,7 +173,7 @@ local function read_datums(text)
     end
     if c == "'" or c == "`" or c == "," or two == "#'" or two == "#`" or two == "#," then
       i = i + (c == "#" and 2 or 1)
-      if text:sub(i, i) == "@" then
+      if text:sub(i - 1, i - 1) == "," and text:sub(i, i) == "@" then
         i = i + 1
       end
       return { quote = read() or {} }
@@ -286,46 +287,11 @@ local function bind_clauses(d, bound)
 end
 
 local QUOTE_FORMS = { quote = true, quasiquote = true, syntax = true,
-  quasisyntax = true }
+  quasisyntax = true, ["quote-syntax"] = true }
 
--- (struct name [super] (field ...) option ...) binds the type name, its
--- predicate, constructor, accessors and mutators, and any name an option
--- gives (#:constructor-name, #:extra-constructor-name, #:name).
-local function bind_struct(items, bound)
-  local name_d = items[2]
-  if name_d and name_d.list then
-    name_d = name_d.list[1] -- define-struct's (name super)
-  end
-  local name = name_d and name_d.sym
-  if not name then
-    return
-  end
-  local function add(n)
-    bound[n] = true
-  end
-  add(name)
-  add(name .. "?")
-  add("make-" .. name)
-  local k = 3
-  while items[k] do
-    local x = items[k]
-    if x.kw then
-      bind(items[k + 1], bound)
-      k = k + 2
-    else
-      if x.list then
-        for _, f in ipairs(x.list) do
-          local field = f.sym or (f.list and f.list[1] and f.list[1].sym)
-          if field then
-            add(name .. "-" .. field)
-            add("set-" .. name .. "-" .. field .. "!")
-          end
-        end
-      end
-      k = k + 1
-    end
-  end
-end
+-- The define forms whose second item is a define-style header.
+local DEFINE_FORMS = { define = true, ["define-syntax"] = true,
+  ["define-syntax-rule"] = true, ["define/contract"] = true }
 
 local LET_FORMS = {}
 for _, name in ipairs({ "let", "let*", "letrec", "letrec*", "let-values",
@@ -333,7 +299,53 @@ for _, name in ipairs({ "let", "let*", "letrec", "letrec*", "let-values",
   LET_FORMS[name] = true
 end
 
--- The names a form binds, found from its structure, not by expanding it.
+-- Struct options that name something the struct defines.
+local NAMING_OPTIONS = { ["#:constructor-name"] = true,
+  ["#:extra-constructor-name"] = true, ["#:name"] = true }
+
+-- (struct name [super] (field ...) option ...), or define-struct with
+-- (name super): binds the type name, name?, struct:name, each name-field and
+-- set-name-field!, make-name for define-struct, and the names the naming
+-- options give. Options take different numbers of arguments, so each runs to
+-- the next keyword.
+local function bind_struct(items, bound, is_define_struct)
+  local name_d = items[2]
+  if name_d and name_d.list then
+    name_d = name_d.list[1]
+  end
+  local name = name_d and name_d.sym
+  if not name then
+    return
+  end
+  for _, n in ipairs({ name, name .. "?", "struct:" .. name }) do
+    bound[n] = true
+  end
+  if is_define_struct then
+    bound["make-" .. name] = true
+  end
+  local k = 3
+  if items[k] and items[k].sym then
+    k = k + 1 -- struct's super type
+  end
+  for _, f in ipairs(items[k] and items[k].list or {}) do
+    local field = f.sym or (f.list and f.list[1] and f.list[1].sym)
+    if field then
+      bound[name .. "-" .. field] = true
+      bound["set-" .. name .. "-" .. field .. "!"] = true
+    end
+  end
+  k = k + 1
+  while items[k] do
+    local x = items[k]
+    k = k + 1
+    if x.kw and NAMING_OPTIONS[x.kw] then
+      bind(items[k], bound)
+    end
+  end
+end
+
+-- Find the names a form binds, from its structure, then walk its
+-- subexpressions, but not its binding positions, which are names, not code.
 local function add_binders(d, bound)
   if d.quote or not d.list then
     return
@@ -341,43 +353,111 @@ local function add_binders(d, bound)
   local items = d.list
   local head = items[1] and items[1].sym
   if QUOTE_FORMS[head] then
-    return -- (quote ...) and the like hold data, not code
+    return
+  end
+  local exprs = {}
+  local function expr(x)
+    if x then
+      exprs[#exprs + 1] = x
+    end
+  end
+  local function rest(from)
+    for k = from, #items do
+      expr(items[k])
+    end
+  end
+  -- The expressions of a binding list: each clause's initializer, and the
+  -- argument of a keyword such as #:when.
+  local function clause_exprs(list)
+    local xs = list and list.list or {}
+    local k = 1
+    while k <= #xs do
+      local x = xs[k]
+      if x.kw then
+        expr(xs[k + 1])
+        k = k + 1
+      elseif x.list then
+        for j = 2, #x.list do
+          expr(x.list[j])
+        end
+      end
+      k = k + 1
+    end
+  end
+  -- The default expressions in a formals list or a define header.
+  local function default_exprs(formals)
+    for j, x in ipairs(formals and formals.list or {}) do
+      if x.list then
+        if j == 1 then
+          default_exprs(x) -- a curried header's inner list
+        else
+          for i = 2, #x.list do
+            expr(x.list[i])
+          end
+        end
+      end
+    end
+  end
+
+  if DEFINE_FORMS[head] then
+    bind_header(items[2], bound)
+    default_exprs(items[2])
+    rest(3)
   elseif head == "define-values" then
     bind_formals(items[2], bound)
+    rest(3)
   elseif head == "struct" or head == "define-struct" then
-    bind_struct(items, bound)
-  elseif head and head:match("^define") then
-    bind_header(items[2], bound)
+    bind_struct(items, bound, head == "define-struct")
   elseif head == "lambda" or head == "λ" then
     bind_formals(items[2], bound)
+    default_exprs(items[2])
+    rest(3)
   elseif head == "case-lambda" then
     for k = 2, #items do
-      bind_formals(items[k].list and items[k].list[1], bound)
+      local clause = items[k].list or {}
+      bind_formals(clause[1], bound)
+      default_exprs(clause[1])
+      for j = 2, #clause do
+        expr(clause[j])
+      end
     end
   elseif head == "let/ec" or head == "let/cc" then
     bind(items[2], bound) -- the continuation's name
+    rest(3)
   elseif head == "letrec-syntaxes+values" then
     bind_clauses(items[2], bound)
     bind_clauses(items[3], bound)
+    clause_exprs(items[2])
+    clause_exprs(items[3])
+    rest(4)
   elseif LET_FORMS[head] then
+    local k = 2
     if items[2] and items[2].sym then
       bind(items[2], bound) -- named let
-      bind_clauses(items[3], bound)
-    else
-      bind_clauses(items[2], bound)
+      k = 3
     end
-  elseif head and (head == "for" or head == "for*" or head:match("^for%*?/")) then
+    bind_clauses(items[k], bound)
+    clause_exprs(items[k])
+    rest(k + 1)
+  elseif head and (head:match("^for%*?$") or head:match("^for%*?/"))
+      and not head:match("/derived$") then
     local k = 2
     while items[k] and items[k].kw do
-      k = k + 2 -- #:length n, #:fill v
+      expr(items[k + 1]) -- #:length n, #:fill v
+      k = k + 2
     end
     if head:match("/fold") or head:match("/lists") then
       bind_clauses(items[k], bound) -- the accumulators or result names
+      clause_exprs(items[k])
       k = k + 1
     end
     bind_clauses(items[k], bound)
+    clause_exprs(items[k])
+    rest(k + 1)
+  else
+    rest(1)
   end
-  for _, x in ipairs(items) do
+  for _, x in ipairs(exprs) do
     add_binders(x, bound)
   end
 end
