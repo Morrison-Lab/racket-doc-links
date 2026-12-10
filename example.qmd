@@ -1,16 +1,34 @@
 ---
-title: My Extension Example
+title: "racket-doc-links example"
 format:
   html:
     output-file: index.html
-shortcodes:
-  - _extensions/myextension/myextension.lua
+filters:
+  - racket-doc-links
 ---
 
-This document demonstrates the `myextension` shortcode.
+Inline code that names a Racket function links to its documentation:
+`map`, `(foldl + 0 L)` and `define`.
+A name this page defines itself, such as `total` or `rest`, does not,
+and neither does inline code with another class, such as `map`{.r}.
 
-## Usage
+```racket
+(define (total . rest)
+  (apply + rest))
+(total 1 2 3)
+; 6
+(map (lambda (x) (* x x)) (list 1 2 3))
+; '(1 4 9)
+```
 
-Use the shortcode in your document like this:
+::: {.panel-tabset group="language"}
 
-{{< myextension >}}
+## Racket
+
+`filter` keeps the elements that satisfy a predicate.
+
+## R
+
+`Filter` and `filter` are R functions here, so they stay unlinked.
+
+:::

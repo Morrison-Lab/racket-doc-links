@@ -1,28 +1,65 @@
-# Quarto Extension Template
+# racket-doc-links
 
-A template repository for creating [Quarto](https://quarto.org/) extensions.
+A [Quarto](https://quarto.org/) extension that links each Racket name in a page to its definition in the [Racket documentation](https://docs.racket-lang.org/),
+the way Quarto's [`code-link`](https://quarto.org/docs/output-formats/html-code.html#code-linking) option links R functions to their help pages.
 
-## Using This Template
+- Inline code that names a Racket binding, such as `map`, or starts a form with one, such as `(map f L)`, becomes a link to that binding's entry in the Racket Reference.
+  This works in every output format, PDF included.
+- In HTML, each name in a `racket` code block links to its entry too, without changing the code's highlighting.
 
-1. Click **"Use this template"** on GitHub to create a new repository from this template.
-2. Rename the `_extensions/myextension/` directory to match your extension name.
-3. Update `_extensions/myextension/_extension.yml` with your extension's name, author, and version.
-4. Replace `_extensions/myextension/myextension.lua` with your extension's Lua code.
-5. Update `example.qmd` to demonstrate your extension's usage.
-6. Update this `README.md` to describe your extension.
+## Installation
 
-## Repository Structure
-
-```text
-.
-├── _extensions/
-│   └── myextension/          # Rename to your extension name
-│       ├── _extension.yml    # Extension metadata
-│       └── myextension.lua   # Extension implementation
-├── example.qmd               # Example document demonstrating the extension
-├── _quarto.yml               # Quarto project settings
-└── README.md
+```bash
+quarto add Morrison-Lab/racket-doc-links
 ```
+
+This installs the extension in `_extensions/Morrison-Lab/racket-doc-links/`.
+
+## Usage
+
+Add the filter to the document or project metadata:
+
+```yaml
+filters:
+  - Morrison-Lab/racket-doc-links
+```
+
+The optional settings turn either half off:
+
+```yaml
+racket-doc-links:
+  inline: true   # link inline code (default true)
+  blocks: true   # link names in racket code blocks, in HTML (default true)
+```
+
+`racket-doc-links: false` turns the extension off for one page.
+
+## What is not linked
+
+- A name that the page binds itself, with `define`, `lambda`, `let`, `struct` and the like.
+  A page that defines `rest` or `total` means its own definition, not the built-in one.
+- Inline code in a tab titled "R" of a `panel-tabset`, where `filter` is the R function.
+- Inline code with a class other than `racket`, such as `` `map`{.r} ``.
+- Names in comments, strings and numbers of a code block.
+- `...` and `_`, which in prose and pseudo-code mean "and so on" and "anything" far more often than the syntax-pattern forms.
+
+## How it works
+
+`racket-doc-links.json` maps each of the 2,684 names that `racket` and `rackunit` export to the URL of its definition on docs.racket-lang.org.
+It is generated, not typed:
+`tools/build-map.rkt` asks Racket's own documentation index (`setup/xref`) where each binding is documented,
+and `tools/check-map.py` confirms that every URL's page and anchor exist in an installed documentation tree.
+
+```bash
+racket tools/build-map.rkt racket rackunit > _extensions/racket-doc-links/racket-doc-links.json
+python3 tools/check-map.py /usr/share/doc/racket
+```
+
+Both need the Racket documentation installed (Debian and Ubuntu: the `racket-doc` package).
+
+Highlighted code cannot hold pandoc links, so for code blocks the filter writes only the links that page needs into a JSON `<script>` tag,
+and `racket-doc-links.js` wraps the matching names in links when the page loads.
+It leaves the highlighter's spans in place, so it works alongside [rainbow-parens](https://github.com/Morrison-Lab/rainbow-parens).
 
 ## Continuous integration
 
@@ -33,37 +70,12 @@ A template repository for creating [Quarto](https://quarto.org/) extensions.
 - `preview.yml` and `preview-deploy.yml` publish a preview of each pull request, and `publish.yml` publishes `main`.
 - `.github/dependabot.yml` opens a weekly pull request when a pinned action or reusable workflow has a newer release.
 
-## Installation
-
-Once published, users can install your extension with:
-
-```bash
-quarto add username/repo-name
-```
-
-## Usage
-
-Enable your extension's shortcode in the document YAML front matter:
-
-```yaml
-shortcodes:
-  - _extensions/myextension/myextension.lua
-```
-
-Then use the shortcode in your document:
-
-```markdown
-{{< myextension >}}
-```
-
 ## Merge checks
 
 - `annotation-gate.yml` re-checks every workflow run on a commit when one finishes and posts one `annotation-gate` check run.
   That check fails on any error, warning or notice annotation, even when the job that wrote it passed.
 - `check-merge-drops.yml` fails when a merge commit silently dropped lines either side added since the merge base.
 
-## Resources
+## Example
 
-- [Quarto Extensions Documentation](https://quarto.org/docs/extensions/)
-- [Creating Quarto Shortcodes](https://quarto.org/docs/extensions/shortcodes.html)
-- [Quarto Lua API Reference](https://quarto.org/docs/extensions/lua-api.html)
+`example.qmd` shows each case.
