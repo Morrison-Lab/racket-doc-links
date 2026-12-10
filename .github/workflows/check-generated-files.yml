@@ -1,0 +1,31 @@
+# Fails when the committed name table is stale:
+# _extensions/racket-doc-links/racket-doc-links.json is written by
+# tools/build-map.rkt from the documentation index of the Racket that
+# Ubuntu's racket and racket-doc packages install, and tools/check-map.py
+# then confirms that every URL's page and anchor exist in those docs.
+# Fix: install racket and racket-doc, then run
+#   racket tools/build-map.rkt racket rackunit > _extensions/racket-doc-links/racket-doc-links.json
+# (one home per fact:
+# https://github.com/Morrison-Lab/ai-config/blob/main/shared/workflow/structured-data-in-structured-formats.md).
+name: Check generated files
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-generated-files.yml@v3
+    with:
+      setup: sudo apt-get update && sudo apt-get install -y racket racket-doc
+      command: >-
+        racket tools/build-map.rkt racket rackunit
+        > _extensions/racket-doc-links/racket-doc-links.json
+        && python3 tools/check-map.py /usr/share/doc/racket

@@ -1,16 +1,70 @@
 ---
-title: My Extension Example
+title: "racket-doc-links example"
 format:
   html:
     output-file: index.html
-shortcodes:
-  - _extensions/myextension/myextension.lua
+filters:
+  - racket-doc-links
 ---
 
-This document demonstrates the `myextension` shortcode.
+Inline code that names a Racket function links to its documentation:
+`map`, `(foldl + 0 L)` and `define`.
+A name this page defines itself, such as `total` or `rest`, does not,
+and neither does inline code with another class, such as `map`{.r}.
 
-## Usage
+```racket
+(define (total . rest)
+  (apply + rest))
+(total 1 2 3)
+; 6
+(map (lambda (x) (* x x)) (list 1 2 3))
+; '(1 4 9)
+```
 
-Use the shortcode in your document like this:
+A `let` with parenthesized bindings binds its names too,
+so `first` stays unlinked in inline code below;
+a name inside a comment or a string is not a binding,
+so `second` and `length` still link,
+and neither is linked inside the block's comment or string.
+A name called in a binding's initializer, such as `add1` below, is a use and still links,
+while `a` and `b`, bound by `let-values`, stay unlinked,
+and so do `pad`, `lo` and `hi`.
+An optional argument's default, `(length empty)`, is a use too,
+and a `#;` datum comment is not code, so `reverse` still links.
+A quoted form or a vector is data, so `cons`, `append` and `vector` still link,
+while `evens`, `odds`, `v` and `w`, bound by `for` forms, do not.
 
-{{< myextension >}}
+```racket
+(let ((first 1) [y 2])
+  (+ first y))
+; (define (second x) x) is a comment, not a binding
+(string-length "length")
+(let ((n (add1 1)) [c #\;]) (list n c))
+(let-values ([(a b) (values 1 2)]) (+ a b))
+(define (pad xs [width (length empty)]) (list xs width))
+(define-values (lo hi) (values 0 9))
+#;(define (reverse xs) xs)
+(reverse (list lo hi))
+(let/ec k (k (first (list 1))))
+(for/lists (evens odds) ([v (list 1 2)]) (values v v))
+(for/vector #:length 2 ([w (list 1 2)]) w)
+'#(define cons)
+#;#hash((define . 1)) #;' (define append)
+(cons (append) (list evens odds))
+(quote (define vector 1))
+(struct exn:demo (message) #:constructor-name build-demo)
+(exn:demo-message (build-demo "hi"))
+(vector 1 2)
+```
+
+::: {.panel-tabset group="language"}
+
+## Racket
+
+`filter` keeps the elements that satisfy a predicate.
+
+## R
+
+`Filter` and `filter` are R functions here, so they stay unlinked.
+
+:::
