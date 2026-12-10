@@ -13,12 +13,13 @@ racket-doc-links filter: link Racket identifiers to the Racket documentation.
 A name the page binds itself (with define, lambda, let and the like) is not
 linked anywhere on the page: the racket engine replays a page's chunks in
 order, so such a name means the page's own definition, not the built-in.
-The binders are found by patterns, not by expanding the code, so this is
-page-wide: a chunk that uses the built-in before a later chunk rebinds the
-name loses its link too, and a `[name ...]` cond or match clause counts as a
-binding (except `else`).
-Comments and strings are blanked out first, so a name in either is neither
-used nor bound.
+The filter reads each block with a small reader (comments, strings and
+character literals are not code) and takes the names bound by define and
+the define- forms, define-values, lambda, case-lambda, the let and
+let-values family (named let too), the for family and struct. It does not
+expand macros, so names bound by other forms, such as match patterns, still
+link. This is page-wide: a chunk that uses the built-in before a later chunk
+rebinds the name loses its link too.
 
 The identifier -> URL table, racket-doc-links.json, is built by
 tools/build-map.rkt in https://github.com/Morrison-Lab/racket-doc-links
@@ -79,173 +80,240 @@ local function is_racket_block(el)
   return has_class(el, "racket")
 end
 
--- `text` with its comments and strings blanked out, so neither a name in a
--- comment (the engine prints results as "; ...") nor one in a string counts
--- as used or bound. Handles ; line comments, #| |# block comments, #;
--- datum comments are left alone, and "..." strings with \ escapes.
-local function code_only(text)
-  local out = {}
+-- A small Racket reader: enough of the syntax to tell code from comments,
+-- strings and character literals, and to see which names a form binds.
+-- It returns the top-level datums of `text`. A datum is one of
+--   { list = { datum, ... } }   a parenthesized, bracketed or braced form
+--   { sym = "name" }            an identifier (or a number: the table has none)
+--   { quote = datum }           'x, `x, ,x, ,@x, #'x
+--   { kw = "#:name" }           a keyword
+--   {}                          a string, character literal or other token
+-- Comments (; ..., #| ... |# nested, and #; datum) are skipped.
+local DELIM = "[%s%(%)%[%]{}\",'`;|]"
+local OPEN = { ["("] = true, ["["] = true, ["{"] = true }
+local CLOSE = { [")"] = true, ["]"] = true, ["}"] = true }
+
+local function read_datums(text)
   local i, n = 1, #text
-  while i <= n do
-    local c = text:sub(i, i)
-    if c == ";" then
-      local j = text:find("\n", i, true) or (n + 1)
-      out[#out + 1] = string.rep(" ", j - i)
-      i = j
-    elseif c == "#" and text:sub(i + 1, i + 1) == "|" then
-      -- Block comments nest.
-      local depth, j = 1, i + 2
-      while j <= n and depth > 0 do
-        local two = text:sub(j, j + 1)
-        if two == "|#" then
-          depth, j = depth - 1, j + 2
-        elseif two == "#|" then
-          depth, j = depth + 1, j + 2
-        else
-          j = j + 1
-        end
-      end
-      out[#out + 1] = text:sub(i, j - 1):gsub("[^\n]", " ")
-      i = j
-    elseif c == "#" and text:sub(i + 1, i + 1) == "\\" then
-      -- A character literal such as #\a, #\; or #\space.
-      local j = i + 3
-      while j <= n and text:sub(j, j):match("%w") do
-        j = j + 1
-      end
-      out[#out + 1] = string.rep(" ", j - i)
-      i = j
-    elseif c == '"' then
-      local j = i + 1
-      while j <= n do
-        local d = text:sub(j, j)
-        if d == "\\" then
-          j = j + 2
-        elseif d == '"' then
-          break
-        else
-          j = j + 1
-        end
-      end
-      out[#out + 1] = text:sub(i, math.min(j, n)):gsub("[^\n]", " ")
-      i = j + 1
-    else
-      out[#out + 1] = c
-      i = i + 1
-    end
-  end
-  return table.concat(out)
-end
+  local read
 
--- The names a let-style binding list binds: the identifier that opens each
--- binding, `x` in ((x (f 1)) [y 2]), or each identifier of a let-values
--- formals list, `a` and `b` in ([(a b) (values 1 2)]). Names inside the
--- initializer expressions are uses, not bindings.
-local function binding_names(list)
-  local names = {}
-  local depth = 0
-  local formals = false
-  local k, n = 1, #list
-  while k <= n do
-    local c = list:sub(k, k)
-    if c == "(" or c == "[" then
-      depth = depth + 1
-      if depth == 2 then
-        local name = list:match("^" .. IDENT, k + 1)
-        if name then
-          names[#names + 1] = name
+  local function skip_atmosphere()
+    while i <= n do
+      local c, two = text:sub(i, i), text:sub(i, i + 1)
+      if c:match("%s") then
+        i = i + 1
+      elseif c == ";" then
+        i = (text:find("\n", i, true) or n) + 1
+      elseif two == "#|" then
+        local depth = 1
+        i = i + 2
+        while i <= n and depth > 0 do
+          local t = text:sub(i, i + 1)
+          if t == "|#" then
+            depth, i = depth - 1, i + 2
+          elseif t == "#|" then
+            depth, i = depth + 1, i + 2
+          else
+            i = i + 1
+          end
         end
-        -- A bracket right after the binding's opener starts let-values formals.
-        formals = list:sub(k + 1, k + 1):match("[%(%[]") ~= nil
-      end
-      k = k + 1
-    elseif c == ")" or c == "]" then
-      if depth == 3 then
-        formals = false
-      end
-      depth = depth - 1
-      k = k + 1
-    elseif depth == 3 and formals then
-      local name = list:match("^" .. IDENT, k)
-      if name then
-        names[#names + 1] = name
-        k = k + #name
+      elseif two == "#;" then
+        i = i + 2
+        read()
       else
-        k = k + 1
+        return
       end
+    end
+  end
+
+  -- The next datum, or nil at the end of the text or before a closer.
+  function read()
+    skip_atmosphere()
+    if i > n then
+      return nil
+    end
+    local c, two = text:sub(i, i), text:sub(i, i + 1)
+    if CLOSE[c] then
+      return nil
+    end
+    if OPEN[c] or two == "#(" or two == "#[" then
+      i = i + (OPEN[c] and 1 or 2)
+      local items = {}
+      while true do
+        local d = read()
+        if d == nil then
+          i = i + 1 -- the closer, or past the end
+          break
+        end
+        items[#items + 1] = d
+      end
+      return { list = items }
+    end
+    if c == '"' then
+      i = i + 1
+      while i <= n and text:sub(i, i) ~= '"' do
+        i = i + (text:sub(i, i) == "\\" and 2 or 1)
+      end
+      i = i + 1
+      return {}
+    end
+    if two == "#\\" then
+      -- #\a, #\; or #\space: one character, then any letters or digits.
+      i = i + 3
+      while i <= n and text:sub(i, i):match("%w") do
+        i = i + 1
+      end
+      return {}
+    end
+    if c == "'" or c == "`" or c == "," or two == "#'" or two == "#`" or two == "#," then
+      i = i + (c == "#" and 2 or 1)
+      if text:sub(i, i) == "@" then
+        i = i + 1
+      end
+      return { quote = read() or {} }
+    end
+    local j = i
+    while j <= n and not text:sub(j, j):match(DELIM) do
+      j = j + 1
+    end
+    if j == i then
+      j = i + 1 -- a lone delimiter such as |
+    end
+    local token = text:sub(i, j - 1)
+    i = j
+    if token:sub(1, 2) == "#:" then
+      return { kw = token }
+    end
+    if token:sub(1, 1) == "#" or token:match(DELIM) then
+      return {}
+    end
+    return { sym = token }
+  end
+
+  local datums = {}
+  while i <= n do
+    local d = read()
+    if d then
+      datums[#datums + 1] = d
     else
-      k = k + 1
+      i = i + 1 -- a stray closer, or trailing atmosphere
     end
   end
-  return names
+  return datums
 end
 
--- The text from position `open` (an opening bracket) to its partner.
-local function balanced(text, open)
-  local depth = 0
-  for k = open, #text do
-    local c = text:sub(k, k)
-    if c == "(" or c == "[" then
-      depth = depth + 1
-    elseif c == ")" or c == "]" then
-      depth = depth - 1
-      if depth == 0 then
-        return text:sub(open, k)
+-- Every identifier in a datum, quoted data included.
+local function add_uses(d, used)
+  if d.sym then
+    used[d.sym] = true
+  elseif d.quote then
+    add_uses(d.quote, used)
+  elseif d.list then
+    for _, x in ipairs(d.list) do
+      add_uses(x, used)
+    end
+  end
+end
+
+local function bind(d, bound)
+  if d and d.sym and d.sym ~= "." then
+    bound[d.sym] = true
+  end
+end
+
+-- A lambda or define formals list: x, (x y . rest), (x [y 1] #:k [z 2]).
+local function bind_formals(d, bound)
+  if not d then
+    return
+  end
+  bind(d, bound)
+  for _, x in ipairs(d.list or {}) do
+    bind(x, bound)
+    if x.list then
+      bind(x.list[1], bound) -- [y default]: the default is a use
+    end
+  end
+end
+
+-- define's header: f, (f x y), or curried ((f x) y).
+local function bind_header(d, bound)
+  if not d then
+    return
+  end
+  if d.sym then
+    bind(d, bound)
+  elseif d.list then
+    bind_header(d.list[1], bound)
+    for k = 2, #d.list do
+      local x = d.list[k]
+      bind(x, bound)
+      if x.list then
+        bind(x.list[1], bound)
       end
     end
   end
-  return text:sub(open)
 end
 
--- Names a code text binds: define, lambda, let bindings, struct.
--- `text` must already have its comments and strings removed (code_only).
-local function add_binders(text, bound)
-  local function add_params(params)
-    for name in params:gmatch(IDENT) do
-      if name ~= "." and not name:match("^#:") then
-        bound[name] = true
+-- A let or for binding list: ([x e] (y e) [(a b) e] #:when e ...).
+local function bind_clauses(d, bound)
+  local items = d and d.list or {}
+  local k = 1
+  while k <= #items do
+    local x = items[k]
+    if x.kw then
+      k = k + 1 -- #:when e: e is an expression
+    elseif x.list then
+      local head = x.list[1]
+      bind(head, bound)
+      if head and head.list then
+        for _, y in ipairs(head.list) do
+          bind(y, bound) -- let-values formals
+        end
       end
     end
+    k = k + 1
   end
-  for name, params in text:gmatch("%(define%s+%((" .. IDENT .. ")([^%)]*)%)") do
-    bound[name] = true
-    add_params(params)
+end
+
+-- The names a form binds, found from its structure, not by expanding it.
+local function add_binders(d, bound)
+  if d.quote or not d.list then
+    return
   end
-  for name in text:gmatch("%(define%s+(" .. IDENT .. ")") do
-    bound[name] = true
-  end
-  for _, word in ipairs({ "lambda", "λ" }) do
-    for params in text:gmatch("%(" .. word .. "%s+%(([^%)]*)%)") do
-      add_params(params)
+  local items = d.list
+  local head = items[1] and items[1].sym
+  if head == "define-values" then
+    bind_formals(items[2], bound)
+  elseif head == "struct" or head == "define-struct" then
+    bind(items[2], bound)
+    if items[2] and items[2].list then
+      bind(items[2].list[1], bound)
     end
-    for name in text:gmatch("%(" .. word .. "%s+(" .. IDENT .. ")") do
-      bound[name] = true
+  elseif head and head:match("^define") then
+    bind_header(items[2], bound)
+  elseif head == "lambda" or head == "λ" then
+    bind_formals(items[2], bound)
+  elseif head == "case-lambda" then
+    for k = 2, #items do
+      bind_formals(items[k].list and items[k].list[1], bound)
     end
-  end
-  -- let-style bindings [name expr], and named let.
-  for name in text:gmatch("%[(" .. IDENT .. ")%s") do
-    -- [else ...] ends a cond or case, it binds nothing.
-    if name ~= "else" then
-      bound[name] = true
+  elseif head and head:match("^let") then
+    if items[2] and items[2].sym then
+      bind(items[2], bound) -- named let
+      bind_clauses(items[3], bound)
+    else
+      bind_clauses(items[2], bound)
     end
-  end
-  for name in text:gmatch("%(let%*?%s+(" .. IDENT .. ")%s") do
-    bound[name] = true
-  end
-  -- let-style bindings written with parentheses: (let ((x 1) (y 2)) ...).
-  local pos = 1
-  while true do
-    local _, last = text:find("%(let[%w%*%-]*%s+[^%s%(%[]*%s*[%(%[]", pos)
-    if not last then
-      break
+  elseif head and (head == "for" or head == "for*" or head:match("^for%*?/")) then
+    local k = 2
+    if head:match("/fold") then
+      bind_clauses(items[2], bound) -- the accumulators
+      k = 3
     end
-    for _, name in ipairs(binding_names(balanced(text, last))) do
-      bound[name] = true
-    end
-    pos = last + 1
+    bind_clauses(items[k], bound)
   end
-  for name in text:gmatch("%(struct%s+(" .. IDENT .. ")") do
-    bound[name] = true
+  for _, x in ipairs(items) do
+    add_binders(x, bound)
   end
 end
 
@@ -314,10 +382,9 @@ local collect = {
   end,
   CodeBlock = function(el)
     if is_racket_block(el) then
-      local code = code_only(el.text)
-      add_binders(code, BOUND)
-      for name in code:gmatch(IDENT) do
-        USED[name] = true
+      for _, d in ipairs(read_datums(el.text)) do
+        add_uses(d, USED)
+        add_binders(d, BOUND)
       end
     end
   end,

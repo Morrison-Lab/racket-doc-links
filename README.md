@@ -38,11 +38,13 @@ Anything else stops the render with an error.
 
 ## What is not linked
 
-- A name that the page binds itself, with `define`, `lambda`, `let`, `struct` and the like.
+- A name that the page binds itself, with `define` (and the other `define` forms), `define-values`, `lambda`, `case-lambda`, the `let` and `let-values` forms, the `for` forms or `struct`.
   A page that defines `rest` or `total` means its own definition, not the built-in one.
+  The filter reads the code but does not expand macros,
+  so a name bound by another form, such as a `match` pattern, still links.
 - Inline code in a tab titled "R" of a `panel-tabset`, where `filter` is the R function.
 - Inline code with a class other than `racket`, such as `` `map`{.r} ``.
-- Names in comments, strings and numbers of a code block.
+- Names in comments (`;`, `#| |#` and `#;`), strings, character literals and numbers of a code block.
 - Code blocks with a class other than `racket`, such as `scheme`.
 - `...` and `_`, which in prose and pseudo-code mean "and so on" and "anything" far more often than the syntax-pattern forms.
 

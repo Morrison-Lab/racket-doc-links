@@ -21,42 +21,86 @@
   }
 
   // Mark the characters of a block's text that sit inside a string, a
-  // character literal or a comment, so that a name there is not linked even
-  // when the page has no syntax highlighting to mark them.
+  // character literal or a comment (; ..., nested #| |#, and #; datum), so
+  // that a name there is not linked even when the page has no syntax
+  // highlighting to mark them. The filter's reader makes the same split.
   function literalMask(text) {
-    var mask = new Uint8Array(text.length);
-    var i = 0;
     var n = text.length;
-    function mark(from, to) {
-      for (var k = from; k < to && k < n; k++) mask[k] = 1;
-    }
-    while (i < n) {
+    var mask = new Uint8Array(n);
+    var DELIM = /[\s()\[\]{}",'`;|]/;
+
+    // The end of the comment, string or character literal at i, or -1.
+    function literalEnd(i) {
       var c = text[i];
-      var start = i;
+      var d = text[i + 1];
+      var j;
       if (c === ";") {
-        while (i < n && text[i] !== "\n") i++;
-        mark(start, i);
-      } else if (c === "\"") {
-        i++;
-        while (i < n && text[i] !== "\"") i += text[i] === "\\" ? 2 : 1;
-        i++;
-        mark(start, i);
-      } else if (c === "#" && text[i + 1] === "|") {
-        var depth = 1;
-        i += 2;
-        while (i < n && depth > 0) {
-          if (text[i] === "|" && text[i + 1] === "#") { depth--; i += 2; }
-          else if (text[i] === "#" && text[i + 1] === "|") { depth++; i += 2; }
-          else i++;
-        }
-        mark(start, i);
-      } else if (c === "#" && text[i + 1] === "\\") {
-        i += 3;
-        while (i < n && /[A-Za-z0-9]/.test(text[i])) i++;
-        mark(start, i);
-      } else {
-        i++;
+        j = text.indexOf("\n", i);
+        return j < 0 ? n : j;
       }
+      if (c === "\"") {
+        j = i + 1;
+        while (j < n && text[j] !== "\"") j += text[j] === "\\" ? 2 : 1;
+        return Math.min(j + 1, n);
+      }
+      if (c === "#" && d === "|") {
+        var depth = 1;
+        j = i + 2;
+        while (j < n && depth > 0) {
+          if (text[j] === "|" && text[j + 1] === "#") { depth--; j += 2; }
+          else if (text[j] === "#" && text[j + 1] === "|") { depth++; j += 2; }
+          else j++;
+        }
+        return j;
+      }
+      if (c === "#" && d === "\\") {
+        j = i + 3;
+        while (j < n && /[A-Za-z0-9]/.test(text[j])) j++;
+        return j;
+      }
+      if (c === "#" && d === ";") return datumEnd(i + 2);
+      return -1;
+    }
+
+    // The end of the next datum from i, skipping space and comments first.
+    function datumEnd(i) {
+      for (;;) {
+        while (i < n && /\s/.test(text[i])) i++;
+        if (i >= n) return n;
+        var isComment = text[i] === ";" ||
+          (text[i] === "#" && (text[i + 1] === "|" || text[i + 1] === ";"));
+        if (!isComment) break;
+        i = literalEnd(i);
+      }
+      while ("'`,".indexOf(text[i]) >= 0 || text[i] === "@" ||
+             (text[i] === "#" && "'`,".indexOf(text[i + 1]) >= 0)) {
+        i += text[i] === "#" ? 2 : 1;
+      }
+      var end = literalEnd(i);
+      if (end >= 0) return end;
+      if (text[i] === "#" && "([{".indexOf(text[i + 1]) >= 0) i++;
+      if ("([{".indexOf(text[i]) >= 0) {
+        var depth = 0;
+        while (i < n) {
+          var e = literalEnd(i);
+          if (e >= 0) { i = e; continue; }
+          if ("([{".indexOf(text[i]) >= 0) depth++;
+          else if (")]}".indexOf(text[i]) >= 0 && --depth === 0) return i + 1;
+          i++;
+        }
+        return n;
+      }
+      var j = i;
+      while (j < n && !DELIM.test(text[j])) j++;
+      return j === i ? i + 1 : j;
+    }
+
+    var i = 0;
+    while (i < n) {
+      var end = literalEnd(i);
+      if (end < 0) { i++; continue; }
+      for (var k = i; k < end && k < n; k++) mask[k] = 1;
+      i = end;
     }
     return mask;
   }
@@ -93,7 +137,7 @@
     var data = document.getElementById("racket-doc-links-map");
     if (!data) return;
     var links = JSON.parse(data.textContent);
-    var blocks = document.querySelectorAll("pre code.racket, pre code.sourceCode.racket");
+    var blocks = document.querySelectorAll("pre code.racket, pre.racket > code");
     Array.prototype.forEach.call(blocks, function (code) {
       var mask = literalMask(code.textContent);
       var walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
