@@ -1,0 +1,105 @@
+# Automatic Claude Code review of pull requests -- thin caller.
+#
+# The reusable workflow in Morrison-Lab/gha runs the `code-review` plugin,
+# posts inline findings, ends every review with an explicit `### Verdict`
+# line, and already skips drafts, Dependabot bumps, fork PRs, and PRs that
+# edit this workflow file itself (the action can't review its own diff --
+# see gha's own comments on the App-token validation 401). This caller only
+# supplies qet's Quarto-extension review guidance on top. Modeled on
+# Morrison-Lab/qwt's caller.
+# See https://github.com/Morrison-Lab/gha for inputs and versioning.
+#
+# Secrets are passed explicitly rather than via `secrets: inherit`: GitHub
+# only inherits secrets into a reusable workflow owned by the same org/user,
+# and Morrison-Lab/gha is a different owner than this repo.
+
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+  # Allow claude.yml to dispatch a fresh review (e.g. after an @claude run
+  # pushes commits, or on an `@claude review` comment). GITHUB_TOKEN pushes
+  # don't fire `synchronize`, so an explicit dispatch path is needed.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull request number to review'
+        required: true
+        type: string
+
+# NOTE: no top-level `concurrency:` block here. The reusable workflow's own
+# `claude-review` job already declares `concurrency: group:
+# claude-review-<pr-number>, cancel-in-progress: true` internally -- a
+# caller-level block with the same group name deadlocks the run ("Canceling
+# since a deadlock was detected for concurrency group ... between a top
+# level workflow and 'review / claude-review'"), so the per-PR dedup this
+# used to provide is already handled inside the called workflow.
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      pull-requests: write   # post review + inline comments
+      issues: write
+      id-token: write        # required by claude-code-action for the App-token exchange
+      actions: read          # lets the reviewer read CI status
+      checks: read           # claude-code-review@v3 reads check runs (gha#833)
+    uses: Morrison-Lab/gha/.github/workflows/claude-code-review.yml@v3
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}   # Max-plan OAuth; empty when using API key
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}               # direct API key; empty when using OAuth
+    with:
+      pr-number: ${{ inputs.pr_number }}
+      # `claude` is included because a remote Claude session pushing a
+      # commit directly to a PR fires `synchronize` with `claude` as the
+      # actor, and a dispatched review's actor is `github-actions[bot]`
+      # (the default) -- without both, the action rejects the run as a
+      # "non-human actor".
+      allowed-bots: 'github-actions[bot],claude'
+      prompt-addendum: |
+        In addition to the standard checks above, this is qet, the
+        Quarto extension template -- small, and re-used as a template for
+        downstream extensions -- so also prioritize:
+
+        1. **Extension correctness**
+           - Lua filters and shortcodes under `_extensions/` follow the
+             Quarto Lua API, handle missing arguments, and work in every
+             output format `example.qmd` renders to.
+           - `_extension.yml` names, versions and `contributes:` entries
+             match the files that exist.
+           - `example.qmd` exercises each behavior the extension adds.
+
+        2. **Template impact**
+           - Placeholder names (`myextension`) stay consistent across the
+             directory name, `_extension.yml`, the Lua file and the README,
+             so a downstream repo can rename them in one pass.
+           - No new dependencies without justification -- every one added
+             here lands in every downstream extension.
+
+        3. **Build hygiene**
+           - No accidental commits of `_site/` or `.quarto/`.
+           - README install and usage instructions match how an extension
+             installed with `quarto add` is named.
+
+        4. **CI**
+           - Workflow changes don't break the `copilot-setup-steps.yml`
+             contract or the publish/preview pipelines.
+           - Check failures are fixed at the source rather than suppressed.
+
+        When you post findings, end the top-level summary with a
+        ready-to-paste draft of the PR comment the author would send to
+        kick off another `@claude` run on those findings. Wrap the draft in
+        a fenced code block (GitHub renders a copy button on code blocks,
+        so one click puts it on the clipboard) and embed a markdown link
+        back to your review summary so the next `@claude` run can find it.
+        The draft should read like:
+
+            ```
+            @claude address review comments in [this review](https://github.com/${{ github.repository }}/pull/${{ inputs.pr_number || github.event.pull_request.number }})
+            ```
+
+        Use the PR conversation URL above as the link target (you won't
+        know your own summary comment's anchor before posting it, and the
+        PR conversation is where the latest review lands anyway). Omit this
+        draft when the PR is clean (nothing to fix).

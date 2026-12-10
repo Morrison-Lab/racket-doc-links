@@ -1,0 +1,19 @@
+# Keep pinned GitHub Actions and reusable workflows up to date automatically.
+#
+# Dependabot scans .github/workflows/ and opens a PR when a newer release of a
+# pinned action or reusable workflow is available; unversioned @HEAD / @main
+# pins are left untouched. `.github/zizmor.yml` relies on this updater to keep
+# tag pins current.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(actions)"
+    # Wait before adopting a new release, so a compromised or broken one is
+    # not pulled in the hour it ships. `default-days` only: the semver-*
+    # variants are rejected for the github-actions ecosystem.
+    cooldown:
+      default-days: 7

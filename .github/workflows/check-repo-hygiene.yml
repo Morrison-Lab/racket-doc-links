@@ -1,0 +1,29 @@
+# Runs gha's standard repository-hygiene check suite in one job: junk files,
+# committed secrets, non-standard characters, new line breaks, typos, and
+# YAML, workflow (actionlint, zizmor) and Markdown lint. An extension made
+# from this template gets every check gha adds to the suite through the @v3
+# tag.
+#
+# See https://github.com/Morrison-Lab/gha#readme for every input.
+name: Check repository hygiene
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-repo-hygiene.yml@v3
+    with:
+      # The line-break and typos checks only read lines a pull request adds,
+      # and skip themselves with no base; the suite passes none by itself.
+      new-line-breaks-base-ref: ${{ github.event.pull_request.base.sha }}
+      typos-base-ref: ${{ github.event.pull_request.base.sha }}
+      # Scope the list-item splice check to the PR diff; with no base it
+      # skips itself.
+      markdown-base-ref: ${{ github.event.pull_request.base.sha }}
