@@ -137,7 +137,6 @@ local function code_only(text)
   return table.concat(out)
 end
 
--- The text from position `open` (an opening bracket) to its partner.
 -- The names a let-style binding list binds: the identifier that opens each
 -- binding, `x` in ((x (f 1)) [y 2]), or each identifier of a let-values
 -- formals list, `a` and `b` in ([(a b) (values 1 2)]). Names inside the
@@ -181,6 +180,7 @@ local function binding_names(list)
   return names
 end
 
+-- The text from position `open` (an opening bracket) to its partner.
 local function balanced(text, open)
   local depth = 0
   for k = open, #text do
