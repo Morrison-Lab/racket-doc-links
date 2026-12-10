@@ -177,7 +177,11 @@ local function read_datums(text)
       if text:sub(i - 1, i - 1) == "," and text:sub(i, i) == "@" then
         i = i + 1
       end
-      return { quote = read() or {} }
+      local inner = read() or {}
+      if c == "," then
+        return { unquote = inner } -- code again, inside a quasiquote
+      end
+      return { quote = inner, quasi = c == "`" }
     end
     local j = i
     while j <= n and not text:sub(j, j):match(DELIM) do
@@ -216,8 +220,8 @@ end
 local function add_uses(d, used)
   if d.sym then
     used[d.sym] = true
-  elseif d.quote then
-    add_uses(d.quote, used)
+  elseif d.quote or d.unquote then
+    add_uses(d.quote or d.unquote, used)
   elseif d.list then
     for _, x in ipairs(d.list) do
       add_uses(x, used)
@@ -265,13 +269,23 @@ local function bind_header(d, bound)
 end
 
 -- A let or for binding list: ([x e] (y e) [(a b) e] #:when e ...).
+-- Clause keywords that take no argument, and ones whose argument is a name
+-- the form binds (for/foldr). Any other keyword takes one expression.
+local NO_ARG_KEYWORDS = { ["#:delay"] = true }
+local NAMING_KEYWORDS = { ["#:delay-as"] = true, ["#:delay-with"] = true }
+
 local function bind_clauses(d, bound)
   local items = d and d.list or {}
   local k = 1
   while k <= #items do
     local x = items[k]
     if x.kw then
-      k = k + 1 -- #:when e: e is an expression
+      if NAMING_KEYWORDS[x.kw] then
+        bind(items[k + 1], bound)
+      end
+      if not NO_ARG_KEYWORDS[x.kw] then
+        k = k + 1 -- #:when e: e is an expression
+      end
     elseif x.sym then
       bind(x, bound) -- for/lists result names
     elseif x.list then
@@ -347,12 +361,43 @@ end
 
 -- Find the names a form binds, from its structure, then walk its
 -- subexpressions, but not its binding positions, which are names, not code.
+-- The unquoted parts of quasiquoted data, which are code.
+local function unquoted(d, out)
+  if d.unquote then
+    out[#out + 1] = d.unquote
+  elseif d.quote then
+    unquoted(d.quote, out)
+  elseif d.list then
+    for _, x in ipairs(d.list) do
+      unquoted(x, out)
+    end
+  end
+  return out
+end
+
 local function add_binders(d, bound)
-  if d.quote or not d.list then
+  if d.unquote then
+    return add_binders(d.unquote, bound)
+  end
+  if d.quote then
+    if d.quasi then
+      for _, x in ipairs(unquoted(d.quote, {})) do
+        add_binders(x, bound)
+      end
+    end
+    return
+  end
+  if not d.list then
     return
   end
   local items = d.list
   local head = items[1] and items[1].sym
+  if head == "quasiquote" or head == "quasisyntax" then
+    for _, x in ipairs(unquoted({ list = { table.unpack(items, 2) } }, {})) do
+      add_binders(x, bound)
+    end
+    return
+  end
   if QUOTE_FORMS[head] then
     return
   end
@@ -375,8 +420,12 @@ local function add_binders(d, bound)
     while k <= #xs do
       local x = xs[k]
       if x.kw then
-        expr(xs[k + 1])
-        k = k + 1
+        if not NO_ARG_KEYWORDS[x.kw] then
+          if not NAMING_KEYWORDS[x.kw] then
+            expr(xs[k + 1])
+          end
+          k = k + 1
+        end
       elseif x.list then
         for j = 2, #x.list do
           expr(x.list[j])
@@ -403,13 +452,29 @@ local function add_binders(d, bound)
 
   if DEFINE_FORMS[head] then
     bind_header(items[2], bound)
-    default_exprs(items[2], true)
-    rest(3)
+    if head ~= "define-syntax-rule" then -- its body is a template, not code
+      default_exprs(items[2], true)
+      rest(3)
+    end
   elseif head == "define-values" then
     bind_formals(items[2], bound)
     rest(3)
   elseif head == "struct" or head == "define-struct" then
     bind_struct(items, bound, head == "define-struct")
+    -- Option arguments are expressions, except the names options give.
+    local k = 3
+    while items[k] and not items[k].kw do
+      k = k + 1 -- the super type and the fields
+    end
+    local naming = false
+    for j = k, #items do
+      local x = items[j]
+      if x.kw then
+        naming = NAMING_OPTIONS[x.kw]
+      elseif not naming then
+        expr(x)
+      end
+    end
   elseif head == "lambda" or head == "λ" then
     bind_formals(items[2], bound)
     default_exprs(items[2])
