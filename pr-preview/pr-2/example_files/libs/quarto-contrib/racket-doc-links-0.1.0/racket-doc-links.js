@@ -72,11 +72,26 @@
         if (!isComment) break;
         i = literalEnd(i);
       }
-      // Prefixes: ' ` , ,@ #' and the like, then any space before the datum.
-      while (i < n && ("'`,@".indexOf(text[i]) >= 0 ||
-             (text[i] === "#" && "'`,".indexOf(text[i + 1]) >= 0) ||
-             /\s/.test(text[i]))) {
-        i += text[i] === "#" ? 2 : 1;
+      // Prefixes (' ` , ,@ #' #` #, #,@) and any space or comment between a
+      // prefix and its datum.
+      while (i < n) {
+        var c = text[i];
+        var d = text[i + 1];
+        if (c === "'" || c === "`") {
+          i++;
+        } else if (c === ",") {
+          i += d === "@" ? 2 : 1;
+        } else if (c === "#" && (d === "'" || d === "`")) {
+          i += 2;
+        } else if (c === "#" && d === ",") {
+          i += text[i + 2] === "@" ? 3 : 2;
+        } else if (/\s/.test(c)) {
+          i++;
+        } else if (c === ";" || (c === "#" && (d === "|" || d === ";"))) {
+          i = literalEnd(i);
+        } else {
+          break;
+        }
       }
       var end = literalEnd(i);
       if (end >= 0) return end;
