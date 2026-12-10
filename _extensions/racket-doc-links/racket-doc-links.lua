@@ -93,9 +93,27 @@ local function code_only(text)
       out[#out + 1] = string.rep(" ", j - i)
       i = j
     elseif c == "#" and text:sub(i + 1, i + 1) == "|" then
-      local j = text:find("|#", i + 2, true)
-      j = j and (j + 2) or (n + 1)
+      -- Block comments nest.
+      local depth, j = 1, i + 2
+      while j <= n and depth > 0 do
+        local two = text:sub(j, j + 1)
+        if two == "|#" then
+          depth, j = depth - 1, j + 2
+        elseif two == "#|" then
+          depth, j = depth + 1, j + 2
+        else
+          j = j + 1
+        end
+      end
       out[#out + 1] = text:sub(i, j - 1):gsub("[^\n]", " ")
+      i = j
+    elseif c == "#" and text:sub(i + 1, i + 1) == "\\" then
+      -- A character literal such as #\a, #\; or #\space.
+      local j = i + 3
+      while j <= n and text:sub(j, j):match("%w") do
+        j = j + 1
+      end
+      out[#out + 1] = string.rep(" ", j - i)
       i = j
     elseif c == '"' then
       local j = i + 1
@@ -120,6 +138,49 @@ local function code_only(text)
 end
 
 -- The text from position `open` (an opening bracket) to its partner.
+-- The names a let-style binding list binds: the identifier that opens each
+-- binding, `x` in ((x (f 1)) [y 2]), or each identifier of a let-values
+-- formals list, `a` and `b` in ([(a b) (values 1 2)]). Names inside the
+-- initializer expressions are uses, not bindings.
+local function binding_names(list)
+  local names = {}
+  local depth = 0
+  local formals = false
+  local k, n = 1, #list
+  while k <= n do
+    local c = list:sub(k, k)
+    if c == "(" or c == "[" then
+      depth = depth + 1
+      if depth == 2 then
+        local name = list:match("^" .. IDENT, k + 1)
+        if name then
+          names[#names + 1] = name
+        end
+        -- A bracket right after the binding's opener starts let-values formals.
+        formals = list:sub(k + 1, k + 1):match("[%(%[]") ~= nil
+      end
+      k = k + 1
+    elseif c == ")" or c == "]" then
+      if depth == 3 then
+        formals = false
+      end
+      depth = depth - 1
+      k = k + 1
+    elseif depth == 3 and formals then
+      local name = list:match("^" .. IDENT, k)
+      if name then
+        names[#names + 1] = name
+        k = k + #name
+      else
+        k = k + 1
+      end
+    else
+      k = k + 1
+    end
+  end
+  return names
+end
+
 local function balanced(text, open)
   local depth = 0
   for k = open, #text do
@@ -178,9 +239,7 @@ local function add_binders(text, bound)
     if not last then
       break
     end
-    local list = balanced(text, last)
-    -- Each binding opens with a bracket followed by its name.
-    for name in list:sub(2):gmatch("[%(%[](" .. IDENT .. ")") do
+    for _, name in ipairs(binding_names(balanced(text, last))) do
       bound[name] = true
     end
     pos = last + 1

@@ -26,12 +26,16 @@ so `first` stays unlinked in inline code below;
 a name inside a comment or a string is not a binding,
 so `second` and `length` still link,
 and neither is linked inside the block's comment or string.
+A name called in a binding's initializer, such as `add1` below, is a use and still links,
+while `a` and `b`, bound by `let-values`, stay unlinked.
 
 ```racket
 (let ((first 1) [y 2])
   (+ first y))
 ; (define (second x) x) is a comment, not a binding
 (string-length "length")
+(let ((n (add1 1)) [c #\;]) (list n c))
+(let-values ([(a b) (values 1 2)]) (+ a b))
 ```
 
 ::: {.panel-tabset group="language"}
