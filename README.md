@@ -96,7 +96,8 @@ so a new Racket release in Ubuntu shows up as a stale table to rebuild.
 `python-doc-links.json` maps each name in the Python domain of the Python documentation's Sphinx inventory to its URL on docs.python.org,
 with the list of module names.
 `tools/build-python-map.py` writes it from the inventory the repository keeps in `tools/inventories/`,
-so CI rebuilds the same table; replacing that file is how the table moves to a new Python release.
+so CI rebuilds the same table.
+Replacing that file is how the table moves to a new Python release.
 
 ```bash
 python3 tools/build-python-map.py tools/inventories/python-3.14.inv https://docs.python.org/3.14/ \
