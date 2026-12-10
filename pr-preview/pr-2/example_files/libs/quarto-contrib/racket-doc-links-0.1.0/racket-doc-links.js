@@ -55,7 +55,10 @@
       }
       if (c === "#" && d === "\\") {
         j = i + 3;
-        while (j < n && /[A-Za-z0-9]/.test(text[j])) j++;
+        // #\space, #\u0041: a name only when the first character is a letter.
+        if (/[A-Za-z]/.test(text[i + 2] || "")) {
+          while (j < n && /[A-Za-z0-9]/.test(text[j])) j++;
+        }
         return j;
       }
       if (c === "#" && d === ";") return datumEnd(i + 2);
