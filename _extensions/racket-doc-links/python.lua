@@ -240,7 +240,7 @@ local function bind_params(toks, from, to, bound)
     elseif depth == 0 and is_op(tok, ",") then
       at_start = true
     elseif depth == 0 and (is_op(tok, "*") or is_op(tok, "**")) then
-      at_start = at_start -- *args, **kwargs: the name follows
+      -- *args, **kwargs: at_start keeps its value, since the name follows
     elseif at_start and tok.t == "name" and depth == 0 then
       bound[tok.v] = true
       at_start = false
@@ -471,11 +471,13 @@ end
 -- with no import, since inline code has none.
 local function resolve(page, path, inline)
   local head, rest = path:match("^([^.]+)(.*)$")
-  if page.imports[head] then
-    return page.imports[head] .. rest
-  end
+  -- A name the page binds does not link, even when an import also names
+  -- it (`import math` then `math = 3`), so the binding is checked first.
   if page.bound[head] then
     return nil
+  end
+  if page.imports[head] then
+    return page.imports[head] .. rest
   end
   if inline or (M.names[head] and not IS_MODULE[head]) then
     return path -- a built-in, such as len or str.join

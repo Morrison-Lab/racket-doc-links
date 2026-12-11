@@ -51,6 +51,7 @@ def build(entries: list, base: str) -> dict:
         domain, _, kind = role.partition(":")
         if domain != "py" or kind not in ROLES:
             continue
+        # A name listed under two roles keeps its first entry's URL.
         names.setdefault(name, uri)
         if kind == "module":
             modules.append(name)
