@@ -1,0 +1,8 @@
+# The Python name table is generated from the Python documentation's
+# inventory, so its names (helo, BUTTO, spawnve, ...) are real API names,
+# not typos.
+[files]
+extend-exclude = [
+  "_extensions/racket-doc-links/python-doc-links.json",
+  "tools/inventories/",
+]
