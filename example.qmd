@@ -68,3 +68,36 @@ while `evens`, `odds`, `v` and `w`, bound by `for` forms, do not.
 `Filter` and `filter` are R functions here, so they stay unlinked.
 
 :::
+
+## Python
+
+Inline Python code links too: `len(xs)`, `math.sqrt` and `functools.reduce`,
+and so does inline code in a Python tab.
+A name the page's python code binds, such as `total` or `squares`, does not.
+
+```{.python}
+import math
+from functools import reduce
+import numpy as np
+
+def total(xs, start=0):
+    return reduce(lambda a, b: a + b, xs, start)
+
+squares = [x * x for x in range(4)]
+print(len(squares), math.sqrt(16), sorted(squares, key=abs))
+# len in a comment is not linked, and neither is "len" in a string
+total(squares)
+np.mean(squares)
+```
+
+::: {.panel-tabset group="language"}
+
+## Racket
+
+`length` counts a list's elements.
+
+## Python
+
+`len` counts a list's elements, and `max` finds its largest.
+
+:::
