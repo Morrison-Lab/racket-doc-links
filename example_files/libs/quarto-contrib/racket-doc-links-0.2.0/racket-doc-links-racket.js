@@ -1,24 +1,10 @@
-// racket-doc-links: link each Racket identifier in a highlighted racket code
-// block to its definition in the Racket documentation.
-//
-// The Lua filter writes the links this page needs into a JSON script tag
-// (identifier -> URL), leaving out names the page binds itself, so this script
-// only applies them. Quarto's code-link does the same for R chunks, but only R.
+// racket-doc-links, Racket: find the identifiers of a racket code block that
+// the page's link table names. racket-doc-links.js applies the links.
 (function () {
   "use strict";
 
   // Characters that end a Racket identifier.
   var IDENT = /[^\s()\[\]{}",'`;|]+/g;
-  // Highlighter spans whose text is not an identifier.
-  var SKIP = /\b(?:co|st|ch|dv|bn|fl|in|al|wa|cv|do)\b/;
-
-  function skipped(node, root) {
-    for (var el = node.parentNode; el && el !== root; el = el.parentNode) {
-      if (el.tagName === "A") return true;
-      if (el.tagName === "SPAN" && SKIP.test(el.className)) return true;
-    }
-    return false;
-  }
 
   // Mark the characters of a block's text that sit inside a string, a
   // character literal or a comment (; ..., nested #| |#, and #; datum), so
@@ -132,74 +118,26 @@
     return mask;
   }
 
-  // Replace the given [start, end) ranges of a text node with links.
-  function linkRanges(node, ranges) {
-    var text = node.nodeValue;
-    var parent = node.parentNode;
-    var last = 0;
-    ranges.forEach(function (r) {
-      if (r.start > last) {
-        parent.insertBefore(document.createTextNode(text.slice(last, r.start)), node);
-      }
-      var a = document.createElement("a");
-      a.href = r.url;
-      a.className = "racket-doc-link";
-      a.title = r.name + " in the Racket documentation";
-      a.textContent = r.name;
-      parent.insertBefore(a, node);
-      last = r.end;
-    });
-    if (last < text.length) {
-      parent.insertBefore(document.createTextNode(text.slice(last)), node);
-    }
-    parent.removeChild(node);
-  }
-
-  function run() {
-    var data = document.getElementById("racket-doc-links-map");
-    if (!data) return;
-    var links = JSON.parse(data.textContent);
+  // The [start, end) ranges of the block's text to link, with their URLs.
+  function ranges(text, links) {
     var has = Object.prototype.hasOwnProperty;
-    var blocks = document.querySelectorAll("pre code.racket, pre.racket > code");
-    Array.prototype.forEach.call(blocks, function (code) {
-      // Tokens come from the whole block's text, since the highlighter may
-      // split one token (1+2i) over several nodes.
-      var text = code.textContent;
-      var mask = literalMask(text);
-      var walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
-      var nodes = [];
-      var offset = 0;
-      while (walker.nextNode()) {
-        var node = walker.currentNode;
-        nodes.push({ node: node, start: offset, ranges: [],
-                     skip: skipped(node, code) });
-        offset += node.nodeValue.length;
-      }
-      var k = 0;
-      var match;
-      IDENT.lastIndex = 0;
-      while ((match = IDENT.exec(text)) !== null) {
-        var name = match[0];
-        var start = match.index;
-        var end = start + name.length;
-        if (!has.call(links, name) || mask[start]) continue;
-        while (k < nodes.length &&
-               nodes[k].start + nodes[k].node.nodeValue.length <= start) k++;
-        var x = nodes[k];
-        // Link a token only when one text node holds all of it.
-        if (!x || x.skip || end > x.start + x.node.nodeValue.length) continue;
-        x.ranges.push({ start: start - x.start, end: end - x.start,
-                        name: name, url: links[name] });
-      }
-      nodes.forEach(function (x) {
-        if (x.ranges.length) linkRanges(x.node, x.ranges);
-      });
-    });
+    var mask = literalMask(text);
+    var found = [];
+    var match;
+    IDENT.lastIndex = 0;
+    while ((match = IDENT.exec(text)) !== null) {
+      var name = match[0];
+      if (!has.call(links, name) || mask[match.index]) continue;
+      found.push({ start: match.index, end: match.index + name.length,
+                   name: name, url: links[name] });
+    }
+    return found;
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", run);
-  } else {
-    run();
-  }
+  window.racketDocLinks = window.racketDocLinks || {};
+  window.racketDocLinks.racket = {
+    label: "Racket",
+    selector: "pre code.racket, pre.racket > code",
+    ranges: ranges,
+  };
 })();
