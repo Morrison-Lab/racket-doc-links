@@ -9,8 +9,9 @@ the way Quarto's [`code-link`](https://quarto.org/docs/output-formats/html-code.
 - In HTML, each name in a `racket` or `python` code block links to its entry too, without changing the code's highlighting.
 
 Inline code with the class `racket` or `python`, or in a tab titled "Racket" or "Python", is read as that language.
-Other inline code with no class is read as each language in turn, starting with the language of the page's first code block,
-so on a page of Racket code `max` links to Racket's `max`.
+Other inline code with no class is read only as the languages of the page's code blocks, in the order they first appear,
+so on a page of Racket code `max` links to Racket's `max`, and `sum`, which Racket does not define, links nowhere rather than to Python's `sum`.
+On a page with no `racket` or `python` code block, it is read as each language in turn, Racket first.
 
 ## Installation
 

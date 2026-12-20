@@ -34,6 +34,7 @@ The README says what it links and what it leaves alone.
   Rebuild it with `python3 tools/build-python-map.py tools/inventories/python-3.14.inv https://docs.python.org/3.14/ > _extensions/racket-doc-links/python-doc-links.json`.
   The inventory is docs.python.org's `objects.inv`, kept in the repository so the rebuild is the same everywhere.
   `python3 -m pytest tools/tests` tests the builder.
-- Test a change by rendering `example.qmd` (`quarto render example.qmd`) and reading the links in its HTML.
+- Test a change by rendering the project (`quarto render`) and reading the links in its HTML.
+  `example.qmd` mixes Racket and Python, and `racket-only.qmd` holds Racket code only, which is where unclassed inline code is read as Racket alone.
 - Sites add the extension with `quarto add Morrison-Lab/racket-doc-links`.
   Bump `version` in `_extension.yml` with each change a site should pick up, and tag the release.

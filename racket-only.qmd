@@ -1,0 +1,18 @@
+---
+title: "A page of Racket code only"
+filters:
+  - racket-doc-links
+---
+
+On a page whose code blocks are all Racket, unclassed inline code is read as Racket only.
+So `max` links to Racket's `max`,
+while `sum`, which Racket does not define, stays unlinked rather than linking to Python's `sum`.
+Inline code marked as Python, such as `sum`{.python}, still links to Python.
+
+```racket
+(define (pi-sum a b)
+  (if (> a b)
+      0
+      (+ (/ 1.0 (* a (+ a 2))) (pi-sum (+ a 4) b))))
+(max 1 2)
+```
