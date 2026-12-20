@@ -7,9 +7,11 @@ documentation.
   hold Code. Inline code with the class racket or python is read as that
   language. Inline code in a tabset tab titled Racket or Python is read as
   that language, and inline code in an "R" tab is left alone. Other inline
-  code with no class is read as each of the page's languages in turn,
-  starting with the language of the page's first code block (Racket first
-  on a page with neither), and links in the first that knows the name.
+  code with no class is read only as the languages of the page's code
+  blocks, in the order they first appear, and links in the first that knows
+  the name; on a page with no racket or python code block it is read as
+  each language in turn, Racket first. So on a page of Racket code, `sum`
+  is not linked to Python's sum.
   Inline code with any other class is left alone.
 - Code blocks: in HTML, each name in a racket or python code block links to
   its definition. Highlighted code cannot hold pandoc links, so this filter
@@ -124,16 +126,10 @@ for _, lang in ipairs(LANGUAGES) do
 end
 
 local function try_order()
-  local order, seen = {}, {}
-  for _, lang in ipairs(ORDER) do
-    order[#order + 1], seen[lang.name] = lang, true
+  if #ORDER > 0 then
+    return ORDER
   end
-  for _, lang in ipairs(LANGUAGES) do
-    if not seen[lang.name] then
-      order[#order + 1] = lang
-    end
-  end
-  return order
+  return LANGUAGES
 end
 
 local LINK_CLASS = "racket-doc-link" -- every link this filter makes
