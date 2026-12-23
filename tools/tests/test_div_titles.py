@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DOC_LINK = re.compile(r'<a [^>]*class="racket-doc-link[^>]*>.*?</a>', re.S)
 TAG = re.compile(r"<[^>]+>")
 NAMES = ["lambda", "map", "filter", "foldl", "cons", "append", "length",
-         "reverse", "len(xs)"]
+         "reverse", "len(xs)", "vector"]
+HEADING = "string"  # in div-titles.qmd's one heading that is no div's title
 
 
 @pytest.fixture(scope="module")
@@ -31,8 +32,8 @@ def page(tmp_path_factory) -> str:
 
 def test_each_name_links_once_and_only_in_its_body(page):
     links = list(DOC_LINK.finditer(page))
-    assert [TAG.sub("", m.group()) for m in links] == NAMES
-    for m in links:
+    assert [TAG.sub("", m.group()) for m in links] == [*NAMES, HEADING]
+    for m in links[:-1]:
         assert page[:m.start()].rstrip().endswith("The body links")
 
 
