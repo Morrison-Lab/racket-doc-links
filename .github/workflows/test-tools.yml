@@ -1,4 +1,5 @@
-# Runs the tests of the table builders in tools/ (tools/tests/).
+# Runs the tests in tools/tests/: the table builders, and a render of
+# div-titles.qmd, which needs Quarto.
 name: Test tools
 
 on:
@@ -20,5 +21,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Run the builder tests
+      - uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b  # v2.2.0
+      - name: Run the tests
+        env:
+          REQUIRE_QUARTO: "1"  # a missing Quarto fails the render test, not skips it
         run: pipx run pytest tools/tests -q

@@ -12,7 +12,8 @@ documentation.
   the name; on a page with no racket or python code block it is read as
   each language in turn, Racket first. So on a page of Racket code, `sum`
   is not linked to Python's sum.
-  Inline code with any other class is left alone.
+  Inline code with any other class is left alone, and so is inline code in
+  the title of a theorem-type div, proof or callout.
 - Code blocks: in HTML, each name in a racket or python code block links to
   its definition. Highlighted code cannot hold pandoc links, so this filter
   writes the page's links to a JSON script tag and racket-doc-links.js
@@ -190,9 +191,23 @@ local collect = {
   end,
 }
 
--- Pass 2: link inline code. The walk is bottom-up, so a tabset is seen after
--- its contents: its R tab gets its links taken back off, and a Racket or
--- Python tab gets its unclassed code relinked as that language.
+-- A handler for a Quarto node whose title is its field `field`: takes this
+-- filter's links back off the title. A link the author wrote there stays.
+local function unlink_title(field)
+  return function(el)
+    local title = el[field]
+    if title == nil or type(title) == "string" then
+      return nil
+    end
+    el[field] = relink(title, nil)
+    return el
+  end
+end
+
+-- Pass 2: link inline code. The walk is bottom-up, so a node is seen after
+-- its contents: a tabset's R tab gets its links taken back off, its Racket or
+-- Python tab gets its unclassed code relinked as that language, and a div's
+-- title gets its links taken back off.
 local inline = {
   Code = function(el)
     if S == nil or not S.inline then
@@ -231,6 +246,9 @@ local inline = {
     end
     return tabset
   end,
+  Theorem = unlink_title("name"),
+  Proof = unlink_title("name"), -- remarks and solutions are Proof nodes too
+  Callout = unlink_title("title"),
 }
 
 -- Pass 3: hand the code-block links of this page to the browser script.
