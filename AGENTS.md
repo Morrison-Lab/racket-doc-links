@@ -36,5 +36,6 @@ The README says what it links and what it leaves alone.
   `python3 -m pytest tools/tests` tests the builder.
 - Test a change by rendering the project (`quarto render`) and reading the links in its HTML.
   `example.qmd` mixes Racket and Python, and `racket-only.qmd` holds Racket code only, which is where unclassed inline code is read as Racket alone.
+  `div-titles.qmd` holds one div of each titled kind, and `tools/tests/test_div_titles.py` renders it and checks that only the bodies link.
 - Sites add the extension with `quarto add Morrison-Lab/racket-doc-links`.
   Bump `version` in `_extension.yml` with each change a site should pick up, and tag the release.

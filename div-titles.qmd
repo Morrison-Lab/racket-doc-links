@@ -1,0 +1,77 @@
+---
+title: "Names in div titles"
+filters:
+  - racket-doc-links
+custom-callout:
+  videos:
+    title: "Watch"
+---
+
+No title below links its code, and every body does.
+`tools/tests/test_div_titles.py` renders this page and checks both.
+
+::: {#def-heading-title}
+#### `lambda` in a heading title
+
+The body links `lambda`.
+:::
+
+::: {#exm-attribute-title name="`map` in an attribute title"}
+The body links `map`.
+:::
+
+::: {#exr-linked-title}
+#### [`filter`](https://example.com/) with a link of its own
+
+The body links `filter`.
+:::
+
+::: {.proof}
+#### `foldl` in a proof title
+
+The body links `foldl`.
+:::
+
+::: {.solution}
+#### `cons` in a solution title
+
+The body links `cons`.
+:::
+
+::: {.remark}
+#### `append` in a remark title
+
+The body links `append`.
+:::
+
+::: {.callout-note}
+#### `length` in a callout title
+
+The body links `length`.
+:::
+
+::: {.callout-tip title="`reverse` in a callout attribute title"}
+The body links `reverse`.
+:::
+
+::: {#def-classed-title}
+#### `len(xs)`{.python} in a title
+
+The body links `len(xs)`{.python}.
+:::
+
+::: {.videos}
+#### `vector` in a custom callout title
+
+The body links `vector`.
+:::
+
+::: {.plain}
+#### `string` heading in a div of no titled kind
+
+This heading links, since it is not a div title.
+:::
+
+```racket
+(apply + (list 1 2 3))
+```

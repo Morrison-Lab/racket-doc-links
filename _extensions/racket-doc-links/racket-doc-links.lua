@@ -12,7 +12,9 @@ documentation.
   the name; on a page with no racket or python code block it is read as
   each language in turn, Racket first. So on a page of Racket code, `sum`
   is not linked to Python's sum.
-  Inline code with any other class is left alone.
+  Inline code with any other class is left alone, and so is inline code in
+  the title of a theorem-type div, proof or callout, custom-callout's
+  types included.
 - Code blocks: in HTML, each name in a racket or python code block links to
   its definition. Highlighted code cannot hold pandoc links, so this filter
   writes the page's links to a JSON script tag and racket-doc-links.js
@@ -120,6 +122,7 @@ end
 -- State shared by the passes below.
 local S = nil       -- settings; nil when the extension is off
 local PAGE = {}     -- each language's page state
+local CUSTOM = {}   -- the div classes coatless-quarto/custom-callout makes callouts
 local ORDER = {}    -- the languages in the order unclassed inline code tries them
 for _, lang in ipairs(LANGUAGES) do
   PAGE[lang.name] = lang.page()
@@ -174,6 +177,8 @@ end
 local collect = {
   Meta = function(meta)
     S = settings(meta)
+    local custom = meta["custom-callout"]
+    CUSTOM = type(custom) == "table" and custom or {}
   end,
   CodeBlock = function(el)
     local lang = language_of(el)
@@ -190,9 +195,41 @@ local collect = {
   end,
 }
 
--- Pass 2: link inline code. The walk is bottom-up, so a tabset is seen after
--- its contents: its R tab gets its links taken back off, and a Racket or
--- Python tab gets its unclassed code relinked as that language.
+-- A handler for a Quarto node whose title is its field `field`: takes this
+-- filter's links back off the title. A link the author wrote there stays.
+local function unlink_title(field)
+  return function(el)
+    local title = el[field]
+    if title == nil or type(title) == "string" then
+      return nil
+    end
+    el[field] = relink(title, nil)
+    return el
+  end
+end
+
+-- The same for a div that coatless-quarto/custom-callout turns into a callout,
+-- which it may do after this filter: its title is then still the heading that
+-- opens the div.
+local function unlink_custom_title(div)
+  local first = div.content[1]
+  if first == nil or first.t ~= "Header" then
+    return nil
+  end
+  for _, class in ipairs(div.classes) do
+    if CUSTOM[class] then
+      first.content = relink(pandoc.Inlines(first.content), nil)
+      div.content[1] = first
+      return div
+    end
+  end
+  return nil
+end
+
+-- Pass 2: link inline code. The walk is bottom-up, so a node is seen after
+-- its contents: a tabset's R tab gets its links taken back off, its Racket or
+-- Python tab gets its unclassed code relinked as that language, and a div's
+-- title gets its links taken back off.
 local inline = {
   Code = function(el)
     if S == nil or not S.inline then
@@ -231,6 +268,10 @@ local inline = {
     end
     return tabset
   end,
+  Theorem = unlink_title("name"),
+  Proof = unlink_title("name"), -- remarks and solutions are Proof nodes too
+  Callout = unlink_title("title"),
+  Div = unlink_custom_title,
 }
 
 -- Pass 3: hand the code-block links of this page to the browser script.

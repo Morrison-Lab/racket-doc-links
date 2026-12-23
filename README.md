@@ -44,6 +44,10 @@ Anything else stops the render with an error.
 
 ## What is not linked
 
+Inline code in the title of a theorem-type div (a definition, example or exercise, say), a proof, a remark, a solution or a callout is not linked, in either language.
+Callouts include the types a page defines for [custom-callout](https://github.com/coatless-quarto/custom-callout).
+The same name in the div's body is.
+
 ### Racket
 
 - A name that the page binds itself with one of these forms:
@@ -130,4 +134,4 @@ It leaves the highlighter's spans in place, so it works alongside [rainbow-paren
 
 ## Example
 
-`example.qmd` shows each case.
+`example.qmd` shows each case, and `div-titles.qmd` shows the titles that stay unlinked.
