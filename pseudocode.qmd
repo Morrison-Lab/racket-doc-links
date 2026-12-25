@@ -1,0 +1,16 @@
+---
+title: "A page of pseudocode only"
+filters:
+  - racket-doc-links
+---
+
+This page's only code block is pseudocode, so `sum` and `for` link nowhere.
+Marked code still links: `map`{.racket} and `len`{.python}.
+
+```text
+procedure sum(a_1, ..., a_n)
+  total := 0
+  for i := 1 to n
+    total := total + a_i
+  return total
+```

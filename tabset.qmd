@@ -1,0 +1,27 @@
+---
+title: "Tabs on a page of Racket code only"
+filters:
+  - racket-doc-links
+---
+
+```racket
+(define nums (list 3 1 2))
+```
+
+::: {.panel-tabset}
+
+## Python
+
+The Python tab links `len` and `sorted(xs)`,
+though the page has no Python block,
+and leaves [`len` in a written link](https://example.com/) alone.
+
+## R
+
+The R tab leaves `length` alone.
+
+## With `map`
+
+This tab links `foldl`, and its title links nothing.
+
+:::

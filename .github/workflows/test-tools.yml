@@ -1,5 +1,5 @@
-# Runs the tests in tools/tests/: the table builders, and a render of
-# div-titles.qmd, which needs Quarto.
+# Runs the tests in tools/tests/: the table builders, and renders of
+# div-titles.qmd, tabset.qmd and pseudocode.qmd, which need Quarto.
 name: Test tools
 
 on:

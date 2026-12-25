@@ -9,11 +9,12 @@ documentation.
   that language, and inline code in an "R" tab is left alone. Other inline
   code with no class is read only as the languages of the page's code
   blocks, in the order they first appear, and links in the first that knows
-  the name; on a page with no racket or python code block it is read as
-  each language in turn, Racket first. So on a page of Racket code, `sum`
-  is not linked to Python's sum.
+  the name. So on a page of Racket code, `sum` is not linked to Python's sum.
+  On a page with no code block at all it is read as each language in turn,
+  Racket first. On a page whose code blocks are all something else, such as
+  pseudocode in `text` blocks, it is left alone.
   Inline code with any other class is left alone, and so is inline code in
-  the title of a theorem-type div, proof or callout, custom-callout's
+  the title of a tab, theorem-type div, proof or callout, custom-callout's
   types included.
 - Code blocks: in HTML, each name in a racket or python code block links to
   its definition. Highlighted code cannot hold pandoc links, so this filter
@@ -124,13 +125,14 @@ local S = nil       -- settings; nil when the extension is off
 local PAGE = {}     -- each language's page state
 local CUSTOM = {}   -- the div classes coatless-quarto/custom-callout makes callouts
 local ORDER = {}    -- the languages in the order unclassed inline code tries them
+local HAS_CODE = false -- whether the page has a code block of any kind
 for _, lang in ipairs(LANGUAGES) do
   PAGE[lang.name] = lang.page()
 end
 
 local function try_order()
-  if #ORDER > 0 then
-    return ORDER
+  if HAS_CODE then
+    return ORDER -- empty when every block is something else, such as pseudocode
   end
   return LANGUAGES
 end
@@ -173,6 +175,23 @@ local function relink(blocks, lang)
   })
 end
 
+-- Link the unclassed code of a tab read as `lang`: relink what already has a
+-- link, and link the rest. Top-down, so code inside a link the author wrote
+-- is not reached.
+local function link_tab(blocks, lang)
+  return relink(blocks, lang):walk({
+    traverse = "topdown",
+    Link = function(el)
+      return el, false
+    end,
+    Code = function(el)
+      if #el.classes == 0 then
+        return link(el, lang), false -- do not go into the new link
+      end
+    end,
+  })
+end
+
 -- Pass 1: read the settings and the page's code.
 local collect = {
   Meta = function(meta)
@@ -181,6 +200,7 @@ local collect = {
     CUSTOM = type(custom) == "table" and custom or {}
   end,
   CodeBlock = function(el)
+    HAS_CODE = true
     local lang = language_of(el)
     if lang then
       lang.read_block(PAGE[lang.name], el.text)
@@ -228,8 +248,8 @@ end
 
 -- Pass 2: link inline code. The walk is bottom-up, so a node is seen after
 -- its contents: a tabset's R tab gets its links taken back off, its Racket or
--- Python tab gets its unclassed code relinked as that language, and a div's
--- title gets its links taken back off.
+-- Python tab gets its unclassed code linked as that language, and the title of
+-- a tab or div gets its links taken back off.
 local inline = {
   Code = function(el)
     if S == nil or not S.inline then
@@ -263,8 +283,10 @@ local inline = {
       if title == "r" then
         tab.content = relink(tab.content, nil)
       elseif BY_NAME[title] then
-        tab.content = relink(tab.content, BY_NAME[title])
+        tab.content = link_tab(tab.content, BY_NAME[title])
       end
+      -- A tab's title is itself a link, which cannot hold another.
+      tab.title = relink(tab.title, nil)
     end
     return tabset
   end,
