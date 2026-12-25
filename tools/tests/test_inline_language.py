@@ -1,4 +1,4 @@
-"""Renders tabset.qmd and pseudocode.qmd and checks which inline code links."""
+"""Renders tabset.qmd, pseudocode.qmd and no-code.qmd and checks which inline code links."""
 
 import os
 import re
@@ -47,3 +47,9 @@ def test_a_tab_is_read_as_its_language_and_its_title_has_no_link(render):
 def test_a_page_of_pseudocode_links_only_racket_forms_and_marked_code(render):
     assert doc_links(render("pseudocode")) == [
         ("racket", "(cons x lst)"), ("racket", "map"), ("python", "len")]
+
+
+def test_the_hidden_page_source_is_not_a_code_block(render):
+    page = render("no-code")
+    assert "quarto-embedded-source-code" in page, "Quarto added no page source"
+    assert doc_links(page) == [("racket", "lambda"), ("python", "sorted")]

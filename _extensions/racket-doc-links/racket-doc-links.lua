@@ -203,10 +203,18 @@ end
 
 -- Pass 1: read the settings and the page's code.
 local collect = {
+  traverse = "topdown",
   Meta = function(meta)
     S = settings(meta)
     local custom = meta["custom-callout"]
     CUSTOM = type(custom) == "table" and custom or {}
+  end,
+  -- With `code-tools: true`, Quarto adds the page's own source as a hidden
+  -- code block. It is not one of the page's code blocks, so skip it.
+  Div = function(el)
+    if has_class(el, "quarto-embedded-source-code") then
+      return el, false
+    end
   end,
   CodeBlock = function(el)
     HAS_CODE = true

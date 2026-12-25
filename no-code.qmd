@@ -1,0 +1,12 @@
+---
+title: "A page with no code block"
+format:
+  html:
+    code-tools: true
+filters:
+  - racket-doc-links
+---
+
+This page has no code block, so its inline code is read as Racket and then as Python:
+`lambda` links to Racket's, and `sorted` to Python's.
+Quarto's "View Source" button adds the page's source as a hidden block, which does not count.
