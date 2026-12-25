@@ -44,5 +44,6 @@ def test_a_tab_is_read_as_its_language_and_its_title_has_no_link(render):
     assert title, "the tab's title lost its code, or links it"
 
 
-def test_a_page_of_pseudocode_links_only_marked_code(render):
-    assert doc_links(render("pseudocode")) == [("racket", "map"), ("python", "len")]
+def test_a_page_of_pseudocode_links_only_racket_forms_and_marked_code(render):
+    assert doc_links(render("pseudocode")) == [
+        ("racket", "(cons x lst)"), ("racket", "map"), ("python", "len")]

@@ -12,7 +12,8 @@ Inline code with the class `racket` or `python`, or in a tab titled "Racket" or 
 Other inline code with no class is read only as the languages of the page's code blocks, in the order they first appear,
 so on a page of Racket code `max` links to Racket's `max`, and `sum`, which Racket does not define, links nowhere rather than to Python's `sum`.
 On a page with no code block at all, it is read as each language in turn, Racket first.
-On a page whose code blocks are all something else, such as pseudocode in `text` blocks, it links nowhere,
+On a page whose code blocks are all something else, such as pseudocode in `text` blocks,
+only a form in parentheses, such as `(cons x lst)`, links, to Racket's documentation,
 so a pseudocode procedure named `sum` is not mistaken for Python's.
 
 ## Installation

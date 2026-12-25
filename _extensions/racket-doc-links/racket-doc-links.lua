@@ -12,7 +12,9 @@ documentation.
   the name. So on a page of Racket code, `sum` is not linked to Python's sum.
   On a page with no code block at all it is read as each language in turn,
   Racket first. On a page whose code blocks are all something else, such as
-  pseudocode in `text` blocks, it is left alone.
+  pseudocode in `text` blocks, only a form in parentheses, such as
+  `(cons x lst)`, links, as Racket: a bare `sum` there names a procedure of
+  the pseudocode, but nothing else is written `(cons x lst)`.
   Inline code with any other class is left alone, and so is inline code in
   the title of a tab, theorem-type div, proof or callout, custom-callout's
   types included.
@@ -130,11 +132,18 @@ for _, lang in ipairs(LANGUAGES) do
   PAGE[lang.name] = lang.page()
 end
 
-local function try_order()
-  if HAS_CODE then
-    return ORDER -- empty when every block is something else, such as pseudocode
+local function try_order(text)
+  if #ORDER > 0 then
+    return ORDER
   end
-  return LANGUAGES
+  if not HAS_CODE then
+    return LANGUAGES
+  end
+  -- Every block is something else, such as pseudocode.
+  if text:match("^%(") then
+    return { BY_NAME.racket }
+  end
+  return {}
 end
 
 local LINK_CLASS = "racket-doc-link" -- every link this filter makes
@@ -256,7 +265,7 @@ local inline = {
       return nil
     end
     if #el.classes == 0 then
-      return link_code(el, try_order())
+      return link_code(el, try_order(el.text))
     end
     local lang = language_of(el)
     return lang and link(el, lang)
