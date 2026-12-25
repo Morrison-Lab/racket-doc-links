@@ -5,6 +5,7 @@ filters:
 ---
 
 This page's only code block is pseudocode, so `sum` and `for` link nowhere.
+A Racket form such as `(cons x lst)` links, and `sum(a)` does not.
 Marked code still links: `map`{.racket} and `len`{.python}.
 
 ```text
