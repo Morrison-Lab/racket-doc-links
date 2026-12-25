@@ -105,7 +105,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<p>This page’s only code block is pseudocode, so <code>sum</code> and <code>for</code> link nowhere. Marked code still links: <a href="https://docs.racket-lang.org/reference/pairs.html#%28def._%28%28lib._racket%2Fprivate%2Fmap..rkt%29._map%29%29" class="racket-doc-link" title="map in the Racket documentation"><code class="sourceCode racket"><span class="kw">map</span></code></a> and <a href="https://docs.python.org/3.14/builtins/functions.html#len" class="racket-doc-link python-doc-link" title="len in the Python documentation"><code class="sourceCode python"><span class="bu">len</span></code></a>.</p>
+<p>This page’s only code block is pseudocode, so <code>sum</code> and <code>for</code> link nowhere. A Racket form such as <a href="https://docs.racket-lang.org/reference/pairs.html#%28def._%28%28quote._~23~25kernel%29._cons%29%29" class="racket-doc-link" title="cons in the Racket documentation"><code>(cons x lst)</code></a> links, and <code>sum(a)</code> does not. Marked code still links: <a href="https://docs.racket-lang.org/reference/pairs.html#%28def._%28%28lib._racket%2Fprivate%2Fmap..rkt%29._map%29%29" class="racket-doc-link" title="map in the Racket documentation"><code class="sourceCode racket"><span class="kw">map</span></code></a> and <a href="https://docs.python.org/3.14/builtins/functions.html#len" class="racket-doc-link python-doc-link" title="len in the Python documentation"><code class="sourceCode python"><span class="bu">len</span></code></a>.</p>
 <pre class="text"><code>procedure sum(a_1, ..., a_n)
   total := 0
   for i := 1 to n
