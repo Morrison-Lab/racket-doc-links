@@ -1,0 +1,12 @@
+/* Keep the highlighter's colors on linked names in code blocks, and mark the
+   link with a dotted underline that turns solid on hover. */
+pre code a.racket-doc-link {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+pre code a.racket-doc-link:hover,
+pre code a.racket-doc-link:focus {
+  text-decoration-style: solid;
+}
